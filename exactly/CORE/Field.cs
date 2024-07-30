@@ -1,0 +1,197 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows.Media.Animation;
+
+
+namespace exactly.CORE
+{
+    public enum FieldDataType
+    {
+        Integer,
+        Float,
+        String,
+        DateTime,
+        Boolean,
+    }
+
+    internal class Field
+    {
+        public string ColName
+        {
+            get => colName;
+            set => colName = value;
+        }
+
+        public string Name
+        {
+            get => name;
+            set => name = value;
+        }
+
+        public FieldDataType Type
+        {
+            get => type;
+            set => type = value;
+        }
+
+        public string Label
+        {
+            get => label;
+            set => label = value;
+        }
+
+        public string Description
+        {
+            get => description;
+            set => description = value;
+        }
+
+        public string Unit
+        {
+            get => unit;
+            set => unit = value;
+        }
+
+        public bool IsKey
+        {
+            get => isKey;
+            set => isKey = value;
+        }
+
+        public object ParsedValue => parsedValue;
+
+        private string colName;
+        private string name;
+        private FieldDataType type;
+        private string rawValue;
+        private string label;
+        private string description;
+        private string unit;
+
+        private object parsedValue;
+
+        private bool isKey;
+        private bool isParsed;
+
+        public Field(string colName, FieldDataType type, bool isKey): this(colName,colName,type,colName,"","",isKey)
+        {
+            this.colName = colName;
+            this.type = type;
+            this.isKey = isKey;
+        }
+
+        public Field(string colName, string name, FieldDataType type, string label, string description, string unit, bool isKey)
+        {
+            this.colName = colName;
+            this.name = name;
+            this.type = type;
+            
+            this.label = label;
+            this.description = description;
+            this.unit = unit;
+            this.isKey = isKey;
+
+            this.rawValue = "";
+            this.isParsed = false;
+            this.parsedValue = null;
+        }
+
+
+
+        private string PreFormatData(string rawData)
+        {
+            var formattedData = rawData;
+            if (this.type != FieldDataType.String && this.type != FieldDataType.Boolean && this.type != FieldDataType.DateTime)
+            {
+                // Regular expression to remove units and whitespace
+                formattedData = Regex.Replace(rawData, @"[^\d.-]", string.Empty);
+            }
+            return formattedData;
+        }
+
+        private object ValueParsing(string rawData, string typeString)
+        {
+            object parsedVal = null;
+            if (Enum.TryParse(typeString, out FieldDataType parsedType))
+            {
+                this.type = parsedType;
+
+                string formattedData = PreFormatData(rawData);
+
+
+                switch (parsedType)
+                {
+                    case FieldDataType.Integer:
+                        if (long.TryParse(formattedData, out long intValue))
+                            return intValue;
+                        break;
+                    case FieldDataType.Float:
+                        if (double.TryParse(formattedData, out double floatValue))
+                            return floatValue;
+                        break;
+
+                    case FieldDataType.String:
+                        return formattedData;
+
+                    case FieldDataType.Boolean:
+                        if (bool.TryParse(formattedData, out bool boolValue))
+                            return boolValue;
+                        break;
+
+                    case FieldDataType.DateTime:
+                        if (DateTime.TryParse(formattedData, out DateTime dateTimeValue))
+                            return dateTimeValue;
+                        break;
+
+
+                    default:
+                        throw new ArgumentException($"Unsupported data type: {parsedType}");
+                }
+
+                throw new ArgumentException($"Conversion failed for data type: {parsedType} and raw data: {rawData}");
+
+            }
+            else
+            {
+                throw new ArgumentException($"Invalid data type: {typeString}");
+            }
+            
+        }
+
+
+        public void ParseValue()
+        {
+            this.ParseValue(this.rawValue);
+            
+        }
+
+        public void ParseValue(string rawValue)
+        {
+            this.ParseValue(rawValue, this.type.ToString());
+            
+        }
+
+
+
+        public void ParseValue(string rawValue, string typeString){
+            try
+            {
+                this.rawValue = rawValue;
+                object parsedValue = this.ValueParsing(this.rawValue, typeString);
+                this.isParsed = true;
+                this.parsedValue = parsedValue;
+
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
+            }
+        }
+
+    }
+}

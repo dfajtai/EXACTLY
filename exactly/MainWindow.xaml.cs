@@ -12,6 +12,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
+using exactly.CORE;
+
 
 namespace exactly
 {
@@ -23,6 +25,10 @@ namespace exactly
         public MainWindow()
         {
             InitializeComponent();
+
+            Field string_test = new Field("Név", "Name", FieldDataType.String, "Név", "", "",true);
+            string_test.ParseValue("asdasdasd");
+
         }
     }
 }
