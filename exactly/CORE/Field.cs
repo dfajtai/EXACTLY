@@ -63,6 +63,12 @@ namespace exactly.CORE
             set => isKey = value;
         }
 
+        public bool IsIgnored
+        {
+            get => isIgnored;
+            set => isIgnored = value;
+        }
+
         public object ParsedValue => parsedValue;
 
         private string colName;
@@ -75,17 +81,19 @@ namespace exactly.CORE
 
         private object parsedValue;
 
-        private bool isKey;
+        private bool isIgnored; // represents whether or not the Field is stored in the DATABASE
+        private bool isKey; // represents whether or not the Filed is a KEY
+
         private bool isParsed;
 
-        public Field(string colName, FieldDataType type, bool isKey): this(colName,colName,type,colName,"","",isKey)
+        public Field(string colName, FieldDataType type, bool isKey = false, bool isIgnored = false) : this(colName,colName,type,colName,"","",isKey,isIgnored)
         {
             this.colName = colName;
             this.type = type;
             this.isKey = isKey;
         }
 
-        public Field(string colName, string name, FieldDataType type, string label, string description, string unit, bool isKey)
+        public Field(string colName, string name, FieldDataType type, string label, string description, string unit, bool isKey = false, bool isIgnored = false)
         {
             this.colName = colName;
             this.name = name;
