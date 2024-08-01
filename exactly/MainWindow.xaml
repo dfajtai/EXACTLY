@@ -6,15 +6,23 @@
         xmlns:local="clr-namespace:exactly"
         xmlns:gui="clr-namespace:exactly.GUI"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
+        Title="MainWindow" Height="583" Width="800">
+
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" ></RowDefinition>
             <RowDefinition Height="Auto" ></RowDefinition>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"></ColumnDefinition>
         </Grid.ColumnDefinitions>
 
-        <gui:FieldCofigControl></gui:FieldCofigControl>
+        <TextBox Grid.Row="0" Name="ConsoleTextBox" Height="300" VerticalAlignment="Center" TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto" IsReadOnly="True" RenderTransformOrigin="0.5,0.5"
+                 HorizontalAlignment="Stretch" FontFamily="Consolas"
+                 FontSize="14" Background="Black" Foreground="White">
+            
+        </TextBox>
+        <gui:FieldCofigControl Grid.Row="1"></gui:FieldCofigControl>
     </Grid>
 </Window>

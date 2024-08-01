@@ -27,6 +27,12 @@ namespace exactly.CORE
             set => colName = value;
         }
 
+        public string ColLabel
+        {
+            get => colLabel;
+            set => colLabel = value;
+        }
+
         public string Name
         {
             get => name;
@@ -69,16 +75,21 @@ namespace exactly.CORE
             set => isIgnored = value;
         }
 
+
+
         public object ParsedValue => parsedValue;
 
-        private string colName;
-        private string name;
-        private FieldDataType type;
-        private string rawValue;
-        private string label;
-        private string description;
-        private string unit;
+        private string colName; // column title/name in excel
+        private string colLabel; // column label in excel
 
+        private string name; // name in database
+        private FieldDataType type; // data type for input and database dtype
+
+        private string label; // placeholder/label in reports
+        private string description; // description of the column
+        private string unit; // unit might or might not stored in the raw data ...
+
+        private string rawValue; // raw data value
         private object parsedValue;
 
         private bool isIgnored; // represents whether or not the Field is stored in the DATABASE
@@ -86,16 +97,19 @@ namespace exactly.CORE
 
         private bool isParsed;
 
-        public Field(string colName, FieldDataType type, bool isKey = false, bool isIgnored = false) : this(colName,colName,type,colName,"","",isKey,isIgnored)
+        public Field(string colName, string colLabel, FieldDataType type, bool isKey = false, bool isIgnored = false) : this(colName, colLabel, colName,type,colName,"","",isKey,isIgnored)
         {
+
             this.colName = colName;
+            this.colLabel = colLabel;
             this.type = type;
             this.isKey = isKey;
         }
 
-        public Field(string colName, string name, FieldDataType type, string label, string description, string unit, bool isKey = false, bool isIgnored = false)
+        public Field(string colName, string colLabel, string name, FieldDataType type, string label, string description, string unit, bool isKey = false, bool isIgnored = false)
         {
             this.colName = colName;
+            this.colLabel = colLabel;
             this.name = name;
             this.type = type;
             
