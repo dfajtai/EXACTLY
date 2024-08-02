@@ -18,65 +18,45 @@ using System.Windows.Shapes;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using exactly.CORE;
-
+using exactly.GUI;
+using exactly.Properties;
+using Microsoft.Win32;
 
 namespace exactly
 {
-    public class TextBoxWriter : TextWriter
-    {
-        private TextBox _output;
-
-        public TextBoxWriter(TextBox output)
-        {
-            _output = output ?? throw new ArgumentNullException(nameof(output));
-        }
-
-        public override void Write(char value)
-        {
-            base.Write(value);
-            _output.Dispatcher.BeginInvoke(new Action(() =>
-            {
-                _output.AppendText(value.ToString());
-                _output.ScrollToEnd();
-            }));
-        }
-
-        public override void Write(string value)
-        {
-            base.Write(value);
-            _output.Dispatcher.BeginInvoke(new Action(() =>
-            {
-                _output.AppendText(value);
-                _output.ScrollToEnd();
-            }));
-        }
-
-        public override Encoding Encoding
-        {
-            get { return Encoding.UTF8; }
-        }
-    }
-
-
     /// <summary>
     /// Interaction logic for MainWindow.xaml
     /// </summary>
-
-
-
     public partial class MainWindow : Window
     {
+        public static ConsoleWindow consoleWindow;
 
         public MainWindow()
         {
-            
             InitializeComponent();
-            Console.SetOut(new TextBoxWriter(ConsoleTextBox));
+            this.Left = Settings.Default.MainWindowLeft;
+            this.Top = Settings.Default.MainWindowTop;
+            this.Width = Settings.Default.MainWindowWidth;
+            this.Height = Settings.Default.MainWindowHeight;
+            this.WindowState = Settings.Default.MainWindowWindowState;
 
-            string fileName = @"C:\Users\danie\source\repos\EXACTLY\exactly\sample\fejléc.xlsx";
+            consoleWindow = new ConsoleWindow();
+            consoleWindow.Hide();
+        }
 
-            ExcelReader eh = new ExcelReader(fileName);
-            
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            MainWindow.consoleWindow.ForceClose();
+
+            Settings.Default.MainWindowLeft = this.Left;
+            Settings.Default.MainWindowTop = this.Top;
+            Settings.Default.MainWindowWidth = this.Width;
+            Settings.Default.MainWindowHeight = this.Height;
+            Settings.Default.MainWindowWindowState = this.WindowState;
+
+            Settings.Default.Save();
+
+            base.OnClosed(e);
         }
     }
 }

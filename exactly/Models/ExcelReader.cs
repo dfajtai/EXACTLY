@@ -2,24 +2,35 @@
 using DocumentFormat.OpenXml.Spreadsheet;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using DocumentFormat.OpenXml.Office.PowerPoint.Y2021.M06.Main;
 using DocumentFormat.OpenXml.Wordprocessing;
+using System.ComponentModel;
 
 namespace exactly.CORE
 {
-
-
-    internal class ExcelReader
+    internal class ExcelReader : INotifyPropertyChanged
     {
         private string filePath;
-        private object excelData;
-
-        private Dictionary<string, Sheet> sheetDict;
         private SpreadsheetDocument document;
+        private Dictionary<string, Sheet> sheetDict;
+        private ObservableCollection<string> observableSheetCollection;
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        public Dictionary<string, Sheet> SheetDict
+        {
+            get => sheetDict;
+            set
+            {
+                sheetDict = value;
+                OnPropertyChanged("SheetDict");
+            }
+        }
 
         private bool initializted;
 
@@ -29,30 +40,29 @@ namespace exactly.CORE
             set => filePath = value;
         }
 
-        public object ExcelData => excelData;
-
         public ExcelReader(string filePath)
         {
             this.filePath = filePath;
-            this.excelData = null;
             this.sheetDict = new Dictionary<string, Sheet>();
             this.initializted = false;
-            
-            this.ReadSheets();
+            this.observableSheetCollection = new ObservableCollection<string>();
         }
 
+        public ObservableCollection<string> SheetNames => observableSheetCollection;
+
+        protected void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
 
         private static Sheets? GetAllWorksheets(string fileName, out SpreadsheetDocument document)
         {
             Sheets? sheets = null;
-
             document = SpreadsheetDocument.Open(fileName, false);
             sheets = document?.WorkbookPart?.Workbook.Sheets;
-            
+
             return sheets;
         }
-
-
 
         public void ReadSheets()
         {
@@ -62,6 +72,9 @@ namespace exactly.CORE
 
                 if (sheets != null)
                 {
+                    this.sheetDict.Clear();
+                    this.observableSheetCollection.Clear();
+
                     foreach (var sheet in sheets.OfType<Sheet>())
                     {
                         this.sheetDict[sheet.Name] = sheet;
@@ -69,27 +82,24 @@ namespace exactly.CORE
                         Console.WriteLine(sheet.Name);
                         List<string>? header = this.GetColumnHeaders(sheet.Name);
 
-                        if (header!=null)
+                        if (header != null)
                         {
-                            Console.WriteLine(string.Join(",",header));
+                            Console.WriteLine(string.Join(",", header));
                         }
-
-                        
                     }
+
+                    OnPropertyChanged(nameof(SheetNames));
+
                     this.initializted = true;
                 }
-
-                
             }
             catch (Exception e)
             {
                 Console.WriteLine(e);
                 throw;
             }
-            
-
-            
         }
+
         private static string GetExcelColumnName(int columnNumber)
         {
             int dividend = columnNumber;
@@ -175,10 +185,8 @@ namespace exactly.CORE
             return headers;
         }
 
-
         public void ReadData()
         {
-            
         }
     }
 }

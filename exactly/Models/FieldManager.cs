@@ -4,9 +4,9 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace exactly.CORE
+namespace exactly.Models
 {
-    internal class PlotGenerator
+    internal class FieldManager
     {
     }
 }

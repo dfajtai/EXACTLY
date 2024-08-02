@@ -16,11 +16,11 @@ using System.Windows.Shapes;
 namespace exactly.GUI
 {
     /// <summary>
-    /// Interaction logic for record_control.xaml
+    /// Interaction logic for FieldCofigControl.xaml
     /// </summary>
-    public partial class record_control : UserControl
+    public partial class FieldDefinition : UserControl
     {
-        public record_control()
+        public FieldDefinition()
         {
             InitializeComponent();
         }

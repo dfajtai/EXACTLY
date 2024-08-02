@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace exactly.CORE
 {
-    internal class ConfigHandler
+    internal class ConfigManager
     {
         private string uniqueSecret;
         private bool hasPassword;
@@ -17,27 +17,22 @@ namespace exactly.CORE
         private Dictionary<string, Field> fileds;
         private Field keyField;
 
-
-        public ConfigHandler()
+        public ConfigManager()
         {
             uniqueSecret = string.Join("", Enumerable.Repeat(0, 16).Select(n => (char)new Random().Next(127)));
             hasPassword = false;
 
             storeDir = "";
-            templatePaths = new Dictionary<string,string>();
+            templatePaths = new Dictionary<string, string>();
 
             fileds = new Dictionary<string, Field>();
             //keyField = new Field();
         }
 
-        public static ConfigHandler InitFromExcel(string excelPath)
+        public static ConfigManager InitFromExcel(string excelPath)
         {
-            var config = new ConfigHandler();
+            var config = new ConfigManager();
             return config;
         }
-
-
-
-
     }
 }
