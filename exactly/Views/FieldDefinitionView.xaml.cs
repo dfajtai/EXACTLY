@@ -13,14 +13,11 @@ using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
 
-namespace exactly.GUI
+namespace exactly.Views
 {
-    /// <summary>
-    /// Interaction logic for FieldCofigControl.xaml
-    /// </summary>
-    public partial class FieldDefinition : UserControl
+    public partial class FieldDefinitionView : Window
     {
-        public FieldDefinition()
+        public FieldDefinitionView()
         {
             InitializeComponent();
         }

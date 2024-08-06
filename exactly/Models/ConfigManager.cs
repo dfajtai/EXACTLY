@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace exactly.CORE
+namespace exactly.Models
 {
     internal class ConfigManager
     {
@@ -14,8 +14,8 @@ namespace exactly.CORE
         private string storeDir;
 
         private Dictionary<string, string> templatePaths;
-        private Dictionary<string, Field> fileds;
-        private Field keyField;
+        private Dictionary<string, FieldDefinition> fileds;
+        private FieldDefinition keyField;
 
         public ConfigManager()
         {
@@ -25,7 +25,7 @@ namespace exactly.CORE
             storeDir = "";
             templatePaths = new Dictionary<string, string>();
 
-            fileds = new Dictionary<string, Field>();
+            fileds = new Dictionary<string, FieldDefinition>();
             //keyField = new Field();
         }
 

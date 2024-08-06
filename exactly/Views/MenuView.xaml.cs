@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -35,6 +36,8 @@ namespace exactly.GUI
             {
                 MainWindow.consoleWindow.Show();
                 MainWindow.consoleWindow.Activate(); // Bring to the front if already open
+
+                
             }
         }
     }

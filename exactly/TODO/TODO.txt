@@ -1,0 +1,10 @@
+﻿
+Typed data table?
+https://www.codeproject.com/Articles/30490/How-to-Manually-Create-a-Typed-DataTable
+https://www.c-sharpcorner.com/UploadFile/mahesh/datatable-in-C-Sharp/
+
+
+MVVM
+https://www.youtube.com/watch?v=4v8PobcZpqM
+MVVM Caliburn Micro
+https://youtu.be/laPFq3Fhs8k?t=2464

@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace exactly.Models
 {
-    internal class FieldManager
+    internal class ExcelHandler
     {
     }
 }

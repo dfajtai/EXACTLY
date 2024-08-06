@@ -11,55 +11,39 @@ using DocumentFormat.OpenXml.Office.PowerPoint.Y2021.M06.Main;
 using DocumentFormat.OpenXml.Wordprocessing;
 using System.ComponentModel;
 
-namespace exactly.CORE
+namespace exactly.Models
 {
-    internal class ExcelReader : INotifyPropertyChanged
+    internal class ExcelExplorer
     {
-        private string filePath;
-        private SpreadsheetDocument document;
-        private Dictionary<string, Sheet> sheetDict;
-        private ObservableCollection<string> observableSheetCollection;
+        private string FilePath { get; set; }
+        private SpreadsheetDocument? Document { get; set; }
+        private Dictionary<string, Sheet> SheetDict { get; set; }
+        private bool IsInitialized;
 
         public event PropertyChangedEventHandler PropertyChanged;
 
-        public Dictionary<string, Sheet> SheetDict
+
+
+        public ExcelExplorer(string filePath)
         {
-            get => sheetDict;
-            set
-            {
-                sheetDict = value;
-                OnPropertyChanged("SheetDict");
-            }
+            this.FilePath = filePath;
+            this.SheetDict = new Dictionary<string, Sheet>();
+            this.IsInitialized = false;
+
         }
 
-        private bool initializted;
 
-        public string FilePath
-        {
-            get => filePath;
-            set => filePath = value;
-        }
-
-        public ExcelReader(string filePath)
-        {
-            this.filePath = filePath;
-            this.sheetDict = new Dictionary<string, Sheet>();
-            this.initializted = false;
-            this.observableSheetCollection = new ObservableCollection<string>();
-        }
-
-        public ObservableCollection<string> SheetNames => observableSheetCollection;
 
         protected void OnPropertyChanged(string propertyName)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        private static Sheets? GetAllWorksheets(string fileName, out SpreadsheetDocument document)
+        private Sheets? GetAllWorksheets(string path)
         {
             Sheets? sheets = null;
-            document = SpreadsheetDocument.Open(fileName, false);
-            sheets = document?.WorkbookPart?.Workbook.Sheets;
+            this.Document = SpreadsheetDocument.Open(path, false);
+            sheets = this.Document?.WorkbookPart?.Workbook.Sheets;
 
             return sheets;
         }
@@ -68,16 +52,15 @@ namespace exactly.CORE
         {
             try
             {
-                var sheets = ExcelReader.GetAllWorksheets(this.filePath, out this.document);
+                var sheets = this.GetAllWorksheets(this.FilePath);
 
                 if (sheets != null)
                 {
-                    this.sheetDict.Clear();
-                    this.observableSheetCollection.Clear();
+                    this.SheetDict.Clear();
 
                     foreach (var sheet in sheets.OfType<Sheet>())
                     {
-                        this.sheetDict[sheet.Name] = sheet;
+                        this.SheetDict[sheet.Name] = sheet;
 
                         Console.WriteLine(sheet.Name);
                         List<string>? header = this.GetColumnHeaders(sheet.Name);
@@ -90,7 +73,7 @@ namespace exactly.CORE
 
                     OnPropertyChanged(nameof(SheetNames));
 
-                    this.initializted = true;
+                    this.IsInitialized = true;
                 }
             }
             catch (Exception e)
@@ -125,7 +108,7 @@ namespace exactly.CORE
 
             if (cell.DataType != null && cell.DataType.Value == CellValues.SharedString)
             {
-                return this.document.WorkbookPart.SharedStringTablePart.SharedStringTable.Elements<SharedStringItem>()
+                return this.Document.WorkbookPart.SharedStringTablePart.SharedStringTable.Elements<SharedStringItem>()
                     .ElementAt(int.Parse(value)).InnerText;
             }
 
@@ -157,7 +140,7 @@ namespace exactly.CORE
         {
             List<string>? headers = new List<string>();
 
-            WorkbookPart workbookPart = document.WorkbookPart;
+            WorkbookPart workbookPart = this.Document.WorkbookPart;
             Sheet sheet = workbookPart.Workbook.Sheets.Elements<Sheet>()
                 .FirstOrDefault(s => s.Name == sheetName);
 
@@ -185,8 +168,5 @@ namespace exactly.CORE
             return headers;
         }
 
-        public void ReadData()
-        {
-        }
     }
 }
