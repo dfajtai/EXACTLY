@@ -1,0 +1,50 @@
+<Window
+    x:Class="EXACTLY.Views.MainWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:views="clr-namespace:EXACTLY.Views"
+    xmlns:vm="using:EXACTLY.ViewModels"
+    Title="EXACTLY"
+    d:DesignHeight="450"
+    d:DesignWidth="800"
+    x:DataType="vm:MainWindowViewModel"
+    Icon="/Assets/avalonia-logo.ico"
+    mc:Ignorable="d">
+
+    <Design.DataContext>
+        <!--
+            This only sets the DataContext for the previewer in an IDE,
+            to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs)
+        -->
+        <vm:MainWindowViewModel />
+    </Design.DataContext>
+
+    <SplitView
+        Background="Black"
+        CompactPaneLength="48"
+        DisplayMode="CompactInline"
+        IsPaneOpen="{Binding IsPaneOpen}"
+        OpenPaneLength="300"
+        PaneBackground="#1e1e1e">
+        <SplitView.Pane>
+            <StackPanel Margin="5" Spacing="5">
+                <Button Command="{Binding TriggerPaneCommand}">-</Button>
+                <ListBox>
+                    <ListBoxItem>Item</ListBoxItem>
+                    <ListBoxItem>Item</ListBoxItem>
+                    <ListBoxItem>Item</ListBoxItem>
+                    <ListBoxItem>Item</ListBoxItem>
+
+                </ListBox>
+            </StackPanel>
+        </SplitView.Pane>
+        <SplitView.Content>
+            <!--<views:MainView />-->
+            <TextBlock>CONTENT</TextBlock>
+        </SplitView.Content>
+    </SplitView>
+
+
+</Window>

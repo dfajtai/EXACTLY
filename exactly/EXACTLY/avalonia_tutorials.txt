@@ -1,0 +1,23 @@
+
+Kevin Bost
+https://www.youtube.com/watch?v=bCryIp9HqIM
+https://www.youtube.com/watch?v=xMEsqBbGliQ
+
+
+Mamma Mia Dev
+https://www.youtube.com/playlist?list=PLJYo8bcmfTDF6ROxC8QMVw9Zr_3Lx4Lgd
+https://www.youtube.com/watch?v=1mzM6N4drCU&t=266s
+samples:
+https://github.com/MammaMiaDev/avaloniaui-the-series/tree/main
+
+
+AngelSix
+https://www.youtube.com/watch?v=YhKuZImznEE&list=PLrW43fNmjaQWMhFHxS1jpQ34TkHroHJLb
+
+
+AvaloniaUI
+https://www.youtube.com/channel/UC54i4ILpN7JKUhP6liNYxkA
+refs:
+https://docs.avaloniaui.net/docs/welcome
+samples:
+https://github.com/AvaloniaUI/Avalonia.Samples
