@@ -22,7 +22,7 @@ namespace EXACTLY
                 // Line below is needed to remove Avalonia data validation.
                 // Without this line you will get duplicate validations from both Avalonia and CT
                 BindingPlugins.DataValidators.RemoveAt(0);
-                desktop.MainWindow = new MainWindow()
+                desktop.MainWindow = new MainWindow
                 {
                     DataContext = new MainWindowViewModel()
                 };
@@ -31,7 +31,7 @@ namespace EXACTLY
             {
                 singleViewPlatform.MainView = new MainView
                 {
-                    DataContext = new MainViewModel()
+                    DataContext = new MainWindowViewModel()
                 };
             }
 

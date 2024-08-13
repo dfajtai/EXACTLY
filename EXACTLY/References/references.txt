@@ -1,0 +1,5 @@
+﻿
+Community Toolkit Dependency Injection
+
+https://www.youtube.com/watch?v=q6lFGr2DeHQ&list=PLJYo8bcmfTDF6ROxC8QMVw9Zr_3Lx4Lgd&index=6
+https://github.com/stevemonaco/AvaloniaViewModelFirstDemos?tab=readme-ov-file
