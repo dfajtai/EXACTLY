@@ -6,6 +6,7 @@ https://github.com/stevemonaco/AvaloniaViewModelFirstDemos?tab=readme-ov-file
 
 
 Avalonia
+https://www.youtube.com/watch?v=G1GwVlFQoS0&list=PLJYo8bcmfTDF6ROxC8QMVw9Zr_3Lx4Lgd&index=9
 
 Dependency Inversion
 https://www.youtube.com/watch?v=NnZZMkwI6KI
