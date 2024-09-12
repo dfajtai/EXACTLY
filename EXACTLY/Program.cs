@@ -1,4 +1,5 @@
 ﻿using Avalonia;
+using Serilog;
 using System;
 
 namespace EXACTLY
@@ -9,14 +10,39 @@ namespace EXACTLY
         // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
         // yet and stuff might break.
         [STAThread]
-        public static void Main(string[] args) => BuildAvaloniaApp()
-            .StartWithClassicDesktopLifetime(args);
+        public static void Main(string[] args)
+        {
+            // Configure Serilog
+            Log.Logger = new LoggerConfiguration()
+                .MinimumLevel.Debug()
+                .WriteTo.Console() // Log to console
+                .WriteTo.File("logs/log.txt", rollingInterval: RollingInterval.Day) // Log to a file with daily rolling
+                .CreateLogger();
+
+            try
+            {
+                Log.Information("Starting Avalonia application");
+
+                // Start the Avalonia application with Serilog integrated
+                BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            }
+            catch (Exception ex)
+            {
+                Log.Fatal(ex, "Application start-up failed");
+            }
+            finally
+            {
+                // Ensure the log is properly flushed on application exit
+                Log.CloseAndFlush();
+            }
+        }
+
 
         // Avalonia configuration, don't remove; also used by visual designer.
         public static AppBuilder BuildAvaloniaApp()
             => AppBuilder.Configure<App>()
                 .UsePlatformDetect()
                 .WithInterFont()
-                .LogToTrace();
+                .LogToTrace();  // Continue logging Avalonia events to trace
     }
 }

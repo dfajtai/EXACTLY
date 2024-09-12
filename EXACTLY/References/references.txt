@@ -1,11 +1,13 @@
-﻿
-Community Toolkit Dependency Injection
+﻿MVVM basics
+https://www.youtube.com/watch?v=4v8PobcZpqM
+https://github.com/TacticDevGit/Record-Book-App-WPF-MVVM
 
+Community Toolkit Dependency Injection
 https://www.youtube.com/watch?v=q6lFGr2DeHQ&list=PLJYo8bcmfTDF6ROxC8QMVw9Zr_3Lx4Lgd&index=6
 https://github.com/stevemonaco/AvaloniaViewModelFirstDemos?tab=readme-ov-file
 
-
 Avalonia
+https://github.com/MammaMiaDev/avaloniaui-the-series
 https://www.youtube.com/watch?v=G1GwVlFQoS0&list=PLJYo8bcmfTDF6ROxC8QMVw9Zr_3Lx4Lgd&index=9
 
 Dependency Inversion
@@ -15,11 +17,10 @@ https://www.youtube.com/watch?v=dLR_D2IJE1M
 https://www.youtube.com/watch?v=GAOCe-2nXqc
 https://www.youtube.com/watch?v=2PXAfSfvRKY
 
-
 ! https://www.youtube.com/watch?v=GAOCe-2nXqc
-
 
 TODO
 continue from here
 https://www.youtube.com/watch?v=GAOCe-2nXqc
 https://www.youtube.com/watch?v=XmYKOoGlZWo
+https://github.com/angelsix/youtube/tree/develop/Avalonia/AvaloniaLoudnessMeter

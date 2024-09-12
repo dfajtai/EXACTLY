@@ -22,12 +22,12 @@
     </Design.DataContext>
 
     <SplitView
-        Background="#1e1e1e"
+        Background="{DynamicResource DarkestBackground}"
         CompactPaneLength="48"
         DisplayMode="CompactInline"
         IsPaneOpen="{Binding IsPaneOpen}"
         OpenPaneLength="200"
-        PaneBackground="#1e1e1e">
+        PaneBackground="{DynamicResource DarkestBackground}">
         <SplitView.Pane>
             <StackPanel Margin="5" Spacing="5">
                 <Button Command="{Binding TriggerPaneCommand}">
@@ -47,7 +47,7 @@
             </StackPanel>
         </SplitView.Pane>
         <SplitView.Content>
-            <Border Background="#2d2d2d" CornerRadius="12 0 0 0">
+            <Border Background="{DynamicResource DarkBackground}" CornerRadius="12 0 0 0">
                 <TransitioningContentControl Content="{Binding CurrentPage}" />
             </Border>
         </SplitView.Content>

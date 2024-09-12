@@ -2,8 +2,9 @@
     x:Class="EXACTLY.App"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:EXACTLY"
-    RequestedThemeVariant="Dark">
+    xmlns:local="using:EXACTLY">
+    <!--  RequestedThemeVariant="Dark"  -->
+
     <!--  "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options.  -->
 
     <Application.DataTemplates>
@@ -12,6 +13,18 @@
 
     <Application.Styles>
         <FluentTheme />
-        <StyleInclude Source="avares://EXACTLY/Assets/Icons.axaml"></StyleInclude>
+        <StyleInclude Source="avares://EXACTLY/Assets/Icons.axaml" />
+        <StyleInclude Source="avares://EXACTLY/Styles/AppDefaultSyles.axaml" />
+        <StyleInclude Source="avares://EXACTLY/Styles/TextControlWLabel.axaml" />
     </Application.Styles>
+
+    <Application.Resources>
+        <SolidColorBrush x:Key="MainBlue">#007acc</SolidColorBrush>
+        <SolidColorBrush x:Key="LighterBackground">#ebebec</SolidColorBrush>
+        <SolidColorBrush x:Key="LightBackground">#3e3e42</SolidColorBrush>
+        <SolidColorBrush x:Key="MainBackground">#4a4a4a</SolidColorBrush>
+        <SolidColorBrush x:Key="DarkBackground">#2d2d2d</SolidColorBrush>
+        <SolidColorBrush x:Key="DarkestBackground">#1e1e1e</SolidColorBrush>
+    </Application.Resources>
+
 </Application>
