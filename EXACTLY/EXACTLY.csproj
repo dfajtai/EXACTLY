@@ -44,8 +44,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Update="Styles\TextControlWLabel.axaml.cs">
-      <DependentUpon>TextControlWLabel.axaml</DependentUpon>
+    <Compile Update="Styles\LabeledTextControl.axaml.cs">
+      <DependentUpon>LabeledTextControl.axaml</DependentUpon>
     </Compile>
   </ItemGroup>
 

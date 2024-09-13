@@ -9,14 +9,14 @@ namespace EXACTLY.Models
 {
     public class AdHocDatabase
     {
-        public static ObservableCollection<Record> _Dataset { get; set; } = new ObservableCollection<Record>();
+        public static ObservableCollection<AdHocRecord> _Dataset { get; set; } = new ObservableCollection<AdHocRecord>();
 
-        public static ObservableCollection<Record> GetDataset()
+        public static ObservableCollection<AdHocRecord> GetDataset()
         {
             return _Dataset;
         }
 
-        public static void AddRecord(Record record)
+        public static void AddRecord(AdHocRecord record)
         {
             _Dataset.Add(record);
         }

@@ -1,0 +1,38 @@
+<Styles
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:EXACTLY">
+
+    <Design.PreviewWith>
+        <StackPanel Width="500">
+            <controls:LabeledBoolControl />
+        </StackPanel>
+    </Design.PreviewWith>
+
+    <Style Selector="controls|LabeledBoolControl">
+        <Setter Property="Background" Value="{DynamicResource MainBackground}" />
+        <Setter Property="Foreground" Value="White" />
+
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Margin="2" Background="{TemplateBinding Background}">
+                    <Grid Margin="4" ColumnDefinitions="Auto,*">
+                        <TextBlock
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Width="{TemplateBinding LabelColumnWidth}"
+                            Padding="0,0,10,0"
+                            VerticalAlignment="Center"
+                            Text="{TemplateBinding Label}" />
+                        <CheckBox
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            IsChecked="{TemplateBinding Value}" />
+
+                    </Grid>
+                </Border>
+
+            </ControlTemplate>
+        </Setter>
+    </Style>
+</Styles>

@@ -5,11 +5,11 @@
 
     <Design.PreviewWith>
         <StackPanel Width="500">
-            <controls:TextControlWLabel />
+            <controls:LabeledTextControl />
         </StackPanel>
     </Design.PreviewWith>
 
-    <Style Selector="controls|TextControlWLabel">
+    <Style Selector="controls|LabeledTextControl">
         <Setter Property="Background" Value="{DynamicResource MainBackground}" />
         <Setter Property="Foreground" Value="White" />
 

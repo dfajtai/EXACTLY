@@ -7,11 +7,11 @@ using System.Threading.Tasks;
 
 namespace EXACTLY.Models
 {
-    public class Record
+    public class AdHocRecord
     {
         public ObservableCollection<ParsedField> RecordData { get; set; }
 
-        public Record()
+        public AdHocRecord()
         {
             this.RecordData = new ObservableCollection<ParsedField>();
         }

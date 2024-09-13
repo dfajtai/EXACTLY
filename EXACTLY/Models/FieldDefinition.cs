@@ -8,15 +8,6 @@ using System.Threading.Tasks;
 
 namespace EXACTLY.Models
 {
-    public enum FieldDataType
-    {
-        Integer,
-        Float,
-        String,
-        DateTime,
-        Boolean,
-    }
-
     public class FieldDefinition
     {
         public string? ColName { get; set; }  // column title/name in excel

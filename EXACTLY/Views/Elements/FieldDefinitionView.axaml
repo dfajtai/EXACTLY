@@ -5,18 +5,26 @@
     xmlns:controls="clr-namespace:EXACTLY"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="clr-namespace:EXACTLY.ViewModels"
     d:DesignHeight="450"
     d:DesignWidth="800"
+    x:DataType="vm:FieldDefinitionViewModel"
     mc:Ignorable="d">
     <Border Background="{DynamicResource MainBackground}">
         <StackPanel>
-            <controls:TextControlWLabel Label="Column Name" Value="" />
-			<controls:TextControlWLabel Label="Column Label" Value="" />
-			<controls:TextControlWLabel Label="Stored Name" Value="" />
-			<controls:TextControlWLabel Label="Label" Value="" />
-			<controls:TextControlWLabel Label="Description" Value="" />
-			<controls:TextControlWLabel Label="Unit" Value="" />
-            
+            <controls:LabeledTextControl Label="Column Name" Value="{Binding ColName}" />
+            <controls:LabeledTextControl Label="Column Label" Value="{Binding ColLabel}" />
+            <controls:LabeledTextControl Label="Stored Name" Value="{Binding Name}" />
+            <controls:LabeledEnumControl
+                EnumValues="{Binding FieldDataTypeValues}"
+                Label="Data type"
+                SelectedEnumValue="{Binding DataType}" />
+            <controls:LabeledTextControl Label="Label" Value="{Binding Label}" />
+            <controls:LabeledTextControl Label="Description" Value="{Binding Description}" />
+            <controls:LabeledTextControl Label="Unit" Value="{Binding Unit}" />
+            <controls:LabeledBoolControl Label="Key?" Value="{Binding IsKey}" />
+            <controls:LabeledBoolControl Label="Ignored?" Value="{Binding IsIgnored}" />
+
         </StackPanel>
     </Border>
 </UserControl>

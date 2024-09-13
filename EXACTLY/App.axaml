@@ -15,7 +15,10 @@
         <FluentTheme />
         <StyleInclude Source="avares://EXACTLY/Assets/Icons.axaml" />
         <StyleInclude Source="avares://EXACTLY/Styles/AppDefaultSyles.axaml" />
-        <StyleInclude Source="avares://EXACTLY/Styles/TextControlWLabel.axaml" />
+
+        <StyleInclude Source="avares://EXACTLY/Styles/LabeledTextControl.axaml" />
+        <StyleInclude Source="avares://EXACTLY/Styles/LabeledBoolControl.axaml" />
+        <StyleInclude Source="avares://EXACTLY/Styles/LabeledEnumControl.axaml" />
     </Application.Styles>
 
     <Application.Resources>

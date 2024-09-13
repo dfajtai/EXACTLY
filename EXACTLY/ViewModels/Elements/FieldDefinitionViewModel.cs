@@ -8,56 +8,86 @@ using System.Threading.Tasks;
 
 namespace EXACTLY.ViewModels
 {
-    public partial class FieldDefinitionViewModel:ObservableObject
+    public partial class FieldDefinitionViewModel: ViewModelBase
     {
-        /*
-        public string? ColName { get; set; }  // column title/name in excel
+        private FieldDefinition _fieldDefinition;
+        public FieldDefinition FieldDefinition
+        {
+            get => _fieldDefinition;
+            set
+            {
+                _fieldDefinition = value;
+                InitializeFromModel(); // Sync model data to ViewModel properties
+            }
+        }
 
-        public string? ColLabel { get; set; }// column label in excel
+        public FieldDefinitionViewModel()
+        {
+            _fieldDefinition = new FieldDefinition();
+        }
 
-        public string Name { get; set; } // name in database
+        public FieldDefinitionViewModel(FieldDefinition fieldDefinition)
+        {
+            _fieldDefinition = fieldDefinition;
+        }
 
-        public FieldDataType? Type { get; set; } // data type for input and database dtype
-
-        public string? Label { get; set; }  // placeholder/label in reports
-
-        public string? Description { get; set; } // description of the column
-
-        public string? Unit { get; set; }  // unit might or might not stored in the raw data ...
-
-        public bool IsKey { get; set; } // represents whether or not the Filed is a KEY
-
-        public bool IsIgnored { get; set; } // represents whether or not the Field is stored in the DATABASE
-         
-         */
 
         [ObservableProperty]
         private string colName;
 
+        partial void OnColNameChanged(string value) => _fieldDefinition.ColName = value;
+
+
         [ObservableProperty]
         private string colLabel;
+
+        partial void OnColLabelChanged(string value) => _fieldDefinition.ColLabel = value;
 
         [ObservableProperty]
         private string name;
 
+        partial void OnNameChanged(string value) => _fieldDefinition.Name = value;
+
         [ObservableProperty]
         private FieldDataType dataType;
+
+        partial void OnDataTypeChanged(FieldDataType dataType) => _fieldDefinition.Type = _fieldDefinition.Type ?? FieldDataType.String;
 
         [ObservableProperty]
         private string label;
 
+        partial void OnLabelChanged(string value) => _fieldDefinition.Label = value;
+
+
         [ObservableProperty]
         private string description;
 
+        partial void OnDescriptionChanged(string value) => _fieldDefinition.Description = value;
+
         [ObservableProperty]
         private string unit;
+        partial void OnUnitChanged(string value) => _fieldDefinition.Unit = value;
 
         [ObservableProperty]
         private bool isKey;
+        partial void OnIsKeyChanged(bool value) => _fieldDefinition.IsKey = value;
 
         [ObservableProperty]
         private bool isIgnored;
+        partial void OnIsIgnoredChanged(bool value) => _fieldDefinition.IsIgnored = value;
 
-
+       
+        public void InitializeFromModel()
+        {
+            ColName = _fieldDefinition.ColName;
+            ColLabel = _fieldDefinition.ColLabel;
+            Name = _fieldDefinition.Name;
+            DataType = _fieldDefinition.Type ?? FieldDataType.String;
+            Label = _fieldDefinition.Label;
+            Description = _fieldDefinition.Description;
+            Unit = _fieldDefinition.Unit;
+            IsKey = _fieldDefinition.IsKey;
+            IsIgnored = _fieldDefinition.IsIgnored;
+        }
     }
 }
