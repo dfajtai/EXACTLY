@@ -12,18 +12,27 @@
     mc:Ignorable="d">
     <Border Background="{DynamicResource MainBackground}">
         <StackPanel>
-            <controls:LabeledTextControl Label="Column Name" Value="{Binding ColName}" />
-            <controls:LabeledTextControl Label="Column Label" Value="{Binding ColLabel}" />
-            <controls:LabeledTextControl Label="Stored Name" Value="{Binding Name}" />
+            <controls:LabeledTextControl Label="Column Name" Value="{Binding ColName, Mode=TwoWay}" />
+            <controls:LabeledTextControl Label="Column Label" Value="{Binding ColLabel, Mode=TwoWay}" />
+            <controls:LabeledTextControl Label="Stored Name" Value="{Binding Name, Mode=TwoWay}" />
             <controls:LabeledEnumControl
                 EnumValues="{Binding FieldDataTypeValues}"
                 Label="Data type"
-                SelectedEnumValue="{Binding DataType}" />
-            <controls:LabeledTextControl Label="Label" Value="{Binding Label}" />
-            <controls:LabeledTextControl Label="Description" Value="{Binding Description}" />
-            <controls:LabeledTextControl Label="Unit" Value="{Binding Unit}" />
-            <controls:LabeledBoolControl Label="Key?" Value="{Binding IsKey}" />
-            <controls:LabeledBoolControl Label="Ignored?" Value="{Binding IsIgnored}" />
+                SelectedEnumValue="{Binding DataType, Mode=TwoWay}" />
+            <controls:LabeledTextControl Label="Label" Value="{Binding Label, Mode=TwoWay}" />
+            <controls:LabeledTextControl Label="Description" Value="{Binding Description, Mode=TwoWay}" />
+            <controls:LabeledTextControl Label="Unit" Value="{Binding Unit, Mode=TwoWay}" />
+            <controls:LabeledBoolControl Label="Key?" Value="{Binding IsKey, Mode=TwoWay}" />
+            <controls:LabeledBoolControl Label="Ignored?" Value="{Binding IsIgnored, Mode=TwoWay}" />
+            <Button
+                Margin="5"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                VerticalContentAlignment="Center"
+                Command="{Binding SubmitCommand}"
+                CommandParameter="{Binding FieldDefinition}">
+                Submit
+            </Button>
 
         </StackPanel>
     </Border>

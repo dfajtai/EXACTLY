@@ -11,10 +11,10 @@ namespace EXACTLY.ViewModels;
 public partial class MainWindowViewModel : ViewModelBase
 {
     [ObservableProperty]
-    private bool _isPaneOpen = true;
+    private bool isPaneOpen = true;
 
     [ObservableProperty]
-    private ViewModelBase _currentPage = new HomePageViewModel();
+    private ViewModelBase currentPage = new HomePageViewModel();
 
     [ObservableProperty]
     private ListItemTemplate? _selectedListItem;

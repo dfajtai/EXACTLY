@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using System.Text.Json;
 
 namespace EXACTLY.Models
 {
@@ -53,6 +54,11 @@ namespace EXACTLY.Models
 
             this.IsKey = isKey;
             this.IsIgnored = isIgnored;
+        }
+
+        public override string ToString()
+        {
+            return JsonSerializer.Serialize(this);
         }
     }
 }

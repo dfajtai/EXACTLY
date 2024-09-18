@@ -1,7 +1,10 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using EXACTLY.Models;
+using ExcelDataReader.Log;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -24,6 +27,8 @@ namespace EXACTLY.ViewModels
         public FieldDefinitionViewModel()
         {
             _fieldDefinition = new FieldDefinition();
+            InitializeFromModel();
+            //logger.Information("[" + _fieldDefinition.GetHashCode() + "] " + _fieldDefinition.ToString());
         }
 
         public FieldDefinitionViewModel(FieldDefinition fieldDefinition)
@@ -88,6 +93,12 @@ namespace EXACTLY.ViewModels
             Unit = _fieldDefinition.Unit;
             IsKey = _fieldDefinition.IsKey;
             IsIgnored = _fieldDefinition.IsIgnored;
+        }
+
+        [RelayCommand]
+        private void Submit(FieldDefinition fieldDefinition) {
+            //logger.Information(fieldDefinition.ToString());
+            logger.Information("[" + fieldDefinition.GetHashCode() + "] " + _fieldDefinition.ToString());
         }
     }
 }

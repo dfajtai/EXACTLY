@@ -27,12 +27,12 @@
                         <ComboBox
                             Grid.Row="0"
                             Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Right"
+                            VerticalContentAlignment="Center"
                             ItemsSource="{TemplateBinding EnumValues}"
-                            SelectedItem="{TemplateBinding SelectedEnumValue}" 
-							HorizontalAlignment="Stretch"
-							VerticalContentAlignment="Center"
-							HorizontalContentAlignment="Right"/>
-
+                            SelectedItem="{TemplateBinding SelectedEnumValue,
+                                                           Mode=TwoWay}" />
                     </Grid>
                 </Border>
 

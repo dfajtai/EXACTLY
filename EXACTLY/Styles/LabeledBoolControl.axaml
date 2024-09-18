@@ -27,7 +27,8 @@
                         <CheckBox
                             Grid.Row="0"
                             Grid.Column="1"
-                            IsChecked="{TemplateBinding Value}" />
+                            IsChecked="{TemplateBinding Value,
+                                                        Mode=TwoWay}" />
 
                     </Grid>
                 </Border>
