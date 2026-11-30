@@ -16,7 +16,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 - ARCHITECTURE.md section 15: design of definitions (table range, column types
   and roles), type suggestion, project file and GUI. Milestones renumbered
-  (M5 definition, M6 project, M7 GUI, M8 packaging).
+  (M5 definition, M6 project, M7 catalog and batch, M8 GUI, M9 packaging).
+- ARCHITECTURE.md: the database is the project file (ZIP postponed), backups
+  and safe saving (15.5.1), lock file (15.5.2), catalog and batch mode (16).
 
 ### Added
 

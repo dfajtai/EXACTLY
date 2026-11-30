@@ -403,7 +403,7 @@ version is irrelevant. What matters is the file.
 - Whether the exe starts on a Windows 7 SP1 machine depends on the Universal
   C Runtime (KB2999226). A missing `api-ms-win-crt-*.dll` error at start
   means it is absent. Unverified: whether Nuitka bundles these DLLs
-  itself. If target machines cannot be updated, M0/M8 must prove the exe
+  itself. If target machines cannot be updated, M0/M9 must prove the exe
   runs on a Windows 7 SP1 without that update, or bundle the UCRT DLLs.
 - If Windows Update is stuck on such a machine, the usual cause is an old
   servicing stack and missing SHA-2 support; the standalone packages
@@ -447,9 +447,10 @@ version is irrelevant. What matters is the file.
 | M3 | Store | `snapshot`, `log`, `diff 1 2`, `history` work against SQLite. **Done.** |
 | M4 | HTML report | Self-contained HTML file (no scripts, no external resources), highlights changed cells. **Done.** |
 | M5 | Definition | A definition (table range, column types, key, ignored columns) can be inferred, saved as JSON and used by `snapshot` and `diff`. See section 15. |
-| M6 | Project | Definition stored with the snapshots; one project file reopens everything. See section 15.5. |
-| M7 | GUI | Definition editor and report viewer on top of the same services (tkinter). See section 15.6. |
-| M8 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). |
+| M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. |
+| M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. |
+| M8 | GUI | Definition editor, catalog and report viewer on top of the same services (tkinter). See section 15.6. |
+| M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). |
 
 ## 14. Risks and open questions
 
@@ -474,7 +475,7 @@ version is irrelevant. What matters is the file.
   other work depends on it.
 - **License** is undecided.
 
-## 15. Definitions, types and the project file (design for M5 to M7)
+## 15. Definitions, types and the project file (design for M5 to M8)
 
 Status: **planned**. Written down before any code, so the data model is
 settled first and the GUI becomes a thin layer on top of it.
@@ -618,24 +619,61 @@ exactly diff 1 2                                      # uses the stored definiti
 - The content hash (section 8.1) is computed over columns that are
   neither `ignore` nor `exclude`, so a changing "current date" column no
   longer makes identical data look new.
-- **Project file.** The idea is one file that holds the configuration and
-  the history, from which everything can be reopened. Two ways:
-  1. **The database is the project** (recommended): one SQLite file that
-     already contains the definition(s) and all snapshots. No unpacking,
-     atomic transactions, no rewrite of a growing archive on every save.
-     `exactly definition export/import` exchanges the JSON for sharing.
-     SQLite as an application file format is a documented, stable pattern.
-  2. **A ZIP project** (`.exactly`) containing `manifest.json`,
-     `definition.json` and `exactly.db`. It fits "one file with config",
-     but SQLite needs a real file, so opening means extracting to a working
-     folder and saving means rewriting the archive; a crash can lose work
-     and a large database makes every save slow.
+- **Project file: the database is the project (decided).** One SQLite file
+  holds the definition(s) and all snapshots, so it can be reopened and
+  moved as a unit. No unpacking, atomic transactions.
+  `exactly definition export/import` exchanges the definition as JSON for
+  sharing. A ZIP container (manifest, `definition.json`, `exactly.db`) is
+  **postponed**; it can be added later as an export of the project, for
+  example when attachments or reports should travel with the history.
+  Default extension for new projects: `.exactly` (any path still works).
 
-  Open question for the owner: option 1 is the plan unless a ZIP is wanted
-  for another reason (for example attachments or reports bundled with the
-  history); the ZIP can be added later as an export of option 1.
+### 15.5.1 Saving safely and backups
 
-### 15.6 GUI (M7)
+SQLite already makes every write a transaction: a snapshot is stored
+completely or not at all, also when the program or the machine dies. That
+covers the normal flow (`snapshot`, `update`), so those do **not** copy the
+whole file. A temporary file plus replace is used where the whole file is
+rewritten or where a mistake would be expensive:
+
+- **Backup before risky operations**: schema migration, compacting
+  (`VACUUM`), bulk deletion and importing a definition. The backup is made
+  with SQLite's online backup API (`sqlite3.Connection.backup`), which gives a
+  consistent copy even while the file is open.
+- **Rotation**: `project.exactly.bak1` (newest) to `.bakN`. How many are kept
+  is configuration: `backups_keep`, default 3, `0` turns backups off.
+  Older ones are deleted only after the new backup was written completely.
+- **Finalizing**: whole-file operations write `project.exactly.tmp` next to
+  the project, check it (`PRAGMA integrity_check`), rotate the backups and
+  only then `os.replace` it over the project (atomic on the same volume). A
+  leftover `.tmp` after a crash is never used; it is reported and may be
+  deleted.
+- **GUI editing**: the definition is edited in memory and written in one
+  transaction when the user presses Save, so "discard changes" needs no copy
+  of the file. Copying a large database to a working file on every open is
+  avoided on purpose.
+
+### 15.5.2 Lock file
+
+`project.exactly.lock` is an **advisory flag** that a work session is open.
+It does not replace SQLite's own locking; it tells people and programs that
+something longer than one transaction is going on.
+
+- Content (JSON): process id, host name, user, start time, program version
+  and what is running (`gui`, `update`, ...).
+- Created atomically (`O_CREAT | O_EXCL`), removed on normal exit, on
+  Ctrl+C and by an exit handler. A crash leaves it behind.
+- **Taken by**: the GUI while a project is open, and writing batch runs
+  (`update`) for their duration. Read-only commands (`log`, `diff`,
+  `history`) do not need it and ignore it.
+- **Found existing**: if the host is this machine and the process id is not
+  running, the lock is **stale** and is replaced with a warning. Otherwise
+  the command stops with a clear message naming user, host and start time;
+  `--break-lock` overrides it explicitly. On a network share the process id
+  cannot be checked, so the message is shown and the user decides.
+- New exit code 5: "project is locked".
+
+### 15.6 GUI (M8)
 
 - **Toolkit: tkinter / ttk.** It ships with Python 3.8, is supported by the
   Nuitka tk-inter plugin and runs on Windows 7. Not chosen: PySide6 (needs
@@ -658,6 +696,107 @@ exactly diff 1 2                                      # uses the stored definiti
   language needed. The file carries `format` for later migration.
 - Strict (`mixed`) stays the default, so behaviour does not change for users
   without a definition.
-- Open: ZIP versus database-as-project (15.5); whether `exclude` needs a
-  confirmation in the GUI; multiple tables per sheet (ranges allow it, the
+- Open: whether `exclude` needs a confirmation in the GUI; multiple tables per sheet (ranges allow it, the
   GUI flow for it is not designed yet); a per-column `decimal_separator`.
+
+## 16. Catalog and batch mode (design for M7)
+
+Status: **planned**.
+
+### 16.1 Idea
+
+The program keeps a **catalog** of the workbooks it tracks. An entry says
+"this Excel file belongs to that project (database)". With the catalog, the
+program can do the routine work for all registered files in one unattended
+run (for example from the Windows Task Scheduler), instead of the user
+calling `snapshot` by hand for each file.
+
+The catalog is an **index, not the source of truth**. The history lives in
+the projects. If the catalog is lost, only the registrations are lost; they
+can be rebuilt (16.5).
+
+### 16.2 What an entry holds
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `name` | Stable id and a display name |
+| `source_path` | Workbook path (full path; kept as typed and as resolved) |
+| `table` | Table id inside the project's definition |
+| `project_path` | The project (database) file for this workbook |
+| `enabled` | Skipped by batch runs when off |
+| Fingerprint of the file as last seen | Name, size, modification time, SHA-256, document properties (creator, last modified by) and, best effort, the file system **owner** |
+| `last_checked`, `last_snapshot` | When it was looked at, and which snapshot it produced |
+| `note` | Free text |
+
+Notes:
+
+- The cheap check comes first: size and modification time. Only if either
+  changed is the SHA-256 computed (which reads the whole file).
+- **Owner** needs platform code: on Windows through `ctypes` and the security
+  API (no extra dependency), on Linux through `os.stat`. It is best effort
+  and informational; it is shown, never used to decide anything, and a
+  failure to read it is not an error. Like the other properties it can be
+  turned off (`--no-author` also covers the owner).
+- A file that moved: the entry is shown as **missing**. Looking for a file
+  with the same SHA-256 in a folder offers re-linking; nothing is changed
+  silently.
+
+### 16.3 Where the catalog is stored
+
+A small SQLite file, using the same store layer and migration approach as
+projects (section 8): `catalog.db` in the user data folder
+(`%APPDATA%\EXACTLY` on Windows, `~/.local/share/exactly` elsewhere). The
+location can be overridden with `--catalog PATH` or the `EXACTLY_CATALOG`
+environment variable, so a catalog can also live next to the program or on a
+share. Read commands never create it.
+
+### 16.4 Commands
+
+```text
+exactly catalog add FILE --project P.exactly [--definition D.json] [--name N]
+exactly catalog list [--status]            # status: changed / unchanged / missing
+exactly catalog edit ID [--path ..] [--project ..] [--name ..] [--enable|--disable]
+exactly catalog remove ID                  # removes the registration only
+exactly catalog scan FOLDER                # rebuild entries from projects found there
+exactly update  [ID ... | --all] [--dry-run]
+exactly compare [ID ... | --all] [--output-dir DIR]
+```
+
+- `add` creates the project if it does not exist (needs a definition or
+  `--key`) and registers the file. `remove` never deletes files or history.
+- **`update`**: for each enabled entry, check the fingerprint; if the file
+  changed, take a snapshot into its project. Unchanged files are skipped
+  (the content hash of section 8.1 also refuses identical data).
+- **`compare`**: diff the latest snapshot against the previous one and write
+  one report per entry (HTML or text) into `--output-dir`. `update
+  --compare` does both in one run.
+- **One entry never stops the others.** A missing file, a locked project or
+  a bad definition is reported for that entry and the run goes on. At the
+  end a summary table lists updated, unchanged, skipped and failed entries.
+- **Exit codes** (for schedulers): 0 all fine, 1 changes found (with
+  `--exit-code`), 3 storage error, 5 locked, 6 one or more entries failed.
+- `--dry-run` only reports what would be done.
+- Scheduling itself is left to the operating system (Windows Task
+  Scheduler, cron); the program is only a good citizen: no prompts in batch
+  mode, a log file via `--log-file`, clear exit codes.
+
+### 16.5 Relation to the rest
+
+- The catalog uses the services that already exist (`take_snapshot`,
+  `compare_snapshots`, report formatting); batch mode is a loop with error
+  isolation in `services`, not new diff logic.
+- Each project still records the source path, hashes and properties of every
+  snapshot (section 8.1), so `catalog scan` can rebuild entries from those.
+- Catalog and project locks are separate: a batch run locks one project at
+  a time, only while it writes to it.
+
+### 16.6 Open points
+
+- A project may collect several workbooks (for example one per month); the
+  entry then names the table, and the project name keeps them together. The
+  GUI flow for this is not designed yet.
+- Whether the catalog should store per-entry options that override the
+  definition (probably not: the definition is the single place for that).
+- Network shares and files kept open by Excel (shared reads can fail on
+  Windows): the reader copies into memory, a locked file is reported for the
+  entry and retried on the next run.
