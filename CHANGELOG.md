@@ -6,25 +6,33 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Definitions (M5): a JSON file with the table range, a type
+  (`text`, `integer`, `decimal`, `date`, `datetime`, `boolean`, `mixed`) and a
+  role (`key`, `data`, `ignore`, `exclude`) per column.
+- `exactly define FILE`: suggests a definition from the values (identifier-like
+  numbers become text, a column with the same date in every row is ignored,
+  a single unique column becomes the key) with a reason for each column.
+- `--definition FILE [--table ID]` for `snapshot` and `diff`; `--range A1:AB500`
+  for `define`, `snapshot` and `diff`.
+- Ignored columns are stored but left out of comparisons and of the content
+  hash; excluded columns are not stored. Reports list the ignored columns.
+- Sample definition `sample/hr.definition.json` for the HR sample files.
+- HTML diff report (`diff --format html`, or `--output report.html`): one
+  self-contained page, old values struck through, new values highlighted,
+  added and removed rows coloured.
+
 ### Changed
 
 - Version display is `v0.1.0.<commit id>` (`exactly --version`, debug log). The
   base version is raised by hand; the commit id is written by the `post-commit`
   hook and by `build.bat`. The automatic patch counter was removed.
-
-### Changed
-
 - ARCHITECTURE.md section 15: design of definitions (table range, column types
   and roles), type suggestion, project file and GUI. Milestones renumbered
   (M5 definition, M6 project, M7 catalog and batch, M8 GUI, M9 packaging).
 - ARCHITECTURE.md: the database is the project file (ZIP postponed), backups
   and safe saving (15.5.1), lock file (15.5.2), catalog and batch mode (16).
-
-### Added
-
-- HTML diff report (`diff --format html`, or `--output report.html`): one
-  self-contained page, old values struck through, new values highlighted,
-  added and removed rows coloured.
 
 ## [0.1.0] - 2026-11-30
 

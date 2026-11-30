@@ -1,0 +1,151 @@
+{
+  "format": 1,
+  "name": "hr",
+  "tables": [
+    {
+      "id": "hr",
+      "columns": [
+        {
+          "name": "Név",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "Alapbér",
+          "type": "integer",
+          "role": "data"
+        },
+        {
+          "name": "Műszakpótlék",
+          "type": "integer",
+          "role": "data"
+        },
+        {
+          "name": "Bér (ft)",
+          "type": "integer",
+          "role": "data"
+        },
+        {
+          "name": "Béren kívüli juttatás típusa",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "Bér+támogatás",
+          "type": "integer",
+          "role": "data"
+        },
+        {
+          "name": "Járulékok",
+          "type": "integer",
+          "role": "data"
+        },
+        {
+          "name": "Bér ktg. Össz.",
+          "type": "integer",
+          "role": "data"
+        },
+        {
+          "name": "Munkaviszony kezdete",
+          "type": "date",
+          "role": "data"
+        },
+        {
+          "name": "Anyja neve",
+          "type": "text",
+          "role": "exclude"
+        },
+        {
+          "name": "Születési hely",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "Születési dátum",
+          "type": "date",
+          "role": "data"
+        },
+        {
+          "name": "Születési év",
+          "type": "integer",
+          "role": "data"
+        },
+        {
+          "name": "Aktuális dátum",
+          "type": "date",
+          "role": "ignore"
+        },
+        {
+          "name": "Életkor",
+          "type": "integer",
+          "role": "data"
+        },
+        {
+          "name": "2024",
+          "type": "integer",
+          "role": "data"
+        },
+        {
+          "name": "Adóazonosító jel",
+          "type": "text",
+          "role": "key"
+        },
+        {
+          "name": "TAJ-szám",
+          "type": "text",
+          "role": "exclude"
+        },
+        {
+          "name": "Nő/Férfi",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "Lakcím",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "Levelezési cím",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "Számlaszám",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "Munkakör",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "Egység",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "Munkaidő",
+          "type": "integer",
+          "role": "data"
+        },
+        {
+          "name": "Végzettség",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "E-mail cím",
+          "type": "text",
+          "role": "data"
+        },
+        {
+          "name": "Telefonszám",
+          "type": "text",
+          "role": "data"
+        }
+      ]
+    }
+  ]
+}

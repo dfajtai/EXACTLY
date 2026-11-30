@@ -87,6 +87,7 @@ class DiffResult:
         removed_columns: Columns present only in the old table.
         key_problems: Rows excluded from the comparison, see ``KeyProblem``.
         unchanged_rows: Number of matched rows with identical values.
+        ignored_columns: Columns left out of the comparison on purpose.
     """
 
     key_columns: tuple[str, ...]
@@ -95,6 +96,7 @@ class DiffResult:
     removed_columns: tuple[str, ...]
     key_problems: tuple[KeyProblem, ...]
     unchanged_rows: int
+    ignored_columns: tuple[str, ...] = ()
 
     @property
     def has_differences(self) -> bool:

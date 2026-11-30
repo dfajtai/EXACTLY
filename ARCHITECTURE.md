@@ -333,13 +333,16 @@ it as protected as the workbooks themselves.
 ## 9. Command line
 
 ```text
+exactly define FILE   [--sheet NAME] [--header-row N] [--range A1:AB] [--name N]
+                      [--output FILE]       # suggest a definition (JSON)
 exactly snapshot FILE --key COL [--key COL ...] [--sheet NAME] [--dataset NAME]
-                      [--label TEXT] [--header-row N] [--db PATH] [--force]
-                      [--no-author]
+                      [--label TEXT] [--header-row N] [--range A1:AB] [--db PATH]
+                      [--force] [--no-author] [--definition FILE [--table ID]]
 exactly log           [--dataset NAME] [--db PATH] [--details]
 exactly diff A B      A, B = snapshot numbers  -> uses the database
 exactly diff A.xlsx B.xlsx --key COL ...        -> no database  (implemented)
-                      [--sheet NAME] [--header-row N] [--output PATH]
+                      [--sheet NAME] [--header-row N] [--range A1:AB]
+                      [--definition FILE [--table ID]] [--output PATH]
                       [--exit-code] [--format text|html]
                       (default: html if --output ends in .html, else text)
 exactly history KEY   [--dataset NAME] [--db PATH]   # all changes of one row
@@ -446,7 +449,7 @@ version is irrelevant. What matters is the file.
 | M2 | Differ + text report | `exactly diff old.xlsx new.xlsx --key ID` prints added, removed, modified. This is the first demo. **Done.** |
 | M3 | Store | `snapshot`, `log`, `diff 1 2`, `history` work against SQLite. **Done.** |
 | M4 | HTML report | Self-contained HTML file (no scripts, no external resources), highlights changed cells. **Done.** |
-| M5 | Definition | A definition (table range, column types, key, ignored columns) can be inferred, saved as JSON and used by `snapshot` and `diff`. See section 15. |
+| M5 | Definition | A definition (table range, column types, key, ignored columns) can be inferred, saved as JSON and used by `snapshot` and `diff`. See section 15. **Done** (stored definition: M6; per-column tolerance and case options: later). |
 | M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. |
 | M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. |
 | M8 | GUI | Definition editor, catalog and report viewer on top of the same services (tkinter). See section 15.6. |
@@ -540,8 +543,9 @@ library only, readable, diff-able, easy for a GUI to read and write):
   `ignore` is applied when comparing, so it can be changed later and applies
   to old snapshots too. `exclude` is applied when storing and cannot be
   undone for snapshots already taken.
-- **Per-column options** (all optional): `tolerance` for decimals,
-  `ignore_case` for text.
+- **Per-column options** (`tolerance` for decimals, `ignore_case` for text)
+  are not part of the format yet; the reader rejects unknown keys, so adding
+  them later is a deliberate format change.
 
 ### 15.3 Types
 
@@ -606,6 +610,22 @@ exactly diff 1 2                                      # uses the stored definiti
 ```
 
 `--key` keeps working for quick use; a definition replaces it.
+
+### 15.4.1 What M5 implements
+
+- Modules: `domain/definition.py` (model, range parsing, validation, dict
+  conversion), `domain/convert.py` (types, excluded columns, problem report),
+  `domain/suggest.py` (suggestion), `infrastructure/definition_io.py` (JSON
+  file), `services/definitions.py` (layout resolution, applying and logging).
+  The reader takes an optional `CellRange`.
+- `--sheet`, `--header-row` and `--range` given on the command line win over
+  the definition's `source`.
+- The default dataset name is the definition's table id (not the file name),
+  so monthly files with different names land in one dataset.
+- A key chosen by `define` only when exactly one column qualifies (text or
+  whole numbers, filled, unique); otherwise the candidates are listed.
+- Until the definition is stored with the snapshots (M6), `diff 1 2` needs
+  `--definition` to leave ignored columns out.
 
 ### 15.5 Storage and the project file (M6)
 

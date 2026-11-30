@@ -49,6 +49,8 @@ and, most likely, the Universal C Runtime update (KB2999226).
 ## Usage
 
 ```text
+exactly define sales.xlsx --output sales.json                  # suggest column types, key, ignored columns
+exactly snapshot sales.xlsx --definition sales.json            # store a version using the definition
 exactly snapshot sales.xlsx --key OrderId --label "2024 Q1"   # store a version
 exactly log                                                   # list versions
 exactly diff 1 2                                              # compare two versions

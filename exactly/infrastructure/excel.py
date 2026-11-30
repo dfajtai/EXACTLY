@@ -23,6 +23,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.workbook.workbook import Workbook
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 
+from exactly.domain.definition import CellRange
 from exactly.domain.models import CellValue, DocumentProperties, Table
 from exactly.domain.normalize import normalize_cell, normalize_name
 from exactly.errors import InputError
@@ -48,6 +49,7 @@ def read_table(
     path: Path,
     sheet: str | None = None,
     header_row: int | None = None,
+    cell_range: CellRange | None = None,
 ) -> Table:
     """Read one worksheet as a table of normalized values.
 
@@ -57,18 +59,20 @@ def read_table(
         path: The workbook, ``.xlsx`` or ``.xlsm``.
         sheet: Worksheet name. Defaults to the first worksheet.
         header_row: 1-based row number of the header. Defaults to the first
-            row that contains anything.
+            row of ``cell_range``, or the first row that contains anything.
+        cell_range: Only this part of the sheet is the table.
 
     Returns:
         The table with normalized cell values.
     """
-    return read_workbook(path, sheet, header_row)[0]
+    return read_workbook(path, sheet, header_row, cell_range)[0]
 
 
 def read_workbook(
     path: Path,
     sheet: str | None = None,
     header_row: int | None = None,
+    cell_range: CellRange | None = None,
 ) -> tuple[Table, DocumentProperties]:
     """Read one worksheet and the workbook's document properties.
 
@@ -80,7 +84,9 @@ def read_workbook(
         path: The workbook, ``.xlsx`` or ``.xlsm``.
         sheet: Worksheet name. Defaults to the first worksheet.
         header_row: 1-based row number of the header. Defaults to the first
-            row that contains anything.
+            row of ``cell_range``, or the first row that contains anything.
+        cell_range: Only this part of the sheet is the table: its columns,
+            and its rows from the first (the header) to the last, if given.
 
     Returns:
         The table with normalized cell values, and the properties stored in
@@ -98,7 +104,7 @@ def read_workbook(
     workbook = _open_workbook(data, path)
     try:
         worksheet = _select_worksheet(workbook, sheet)
-        table = _read_worksheet(worksheet, header_row)
+        table = _read_worksheet(worksheet, header_row, cell_range)
         properties = _read_properties(workbook)
     finally:
         workbook.close()
@@ -173,11 +179,19 @@ def _select_worksheet(workbook: Workbook, sheet: str | None) -> ReadOnlyWorkshee
     raise InputError(f"Sheet '{sheet}' not found. Available sheets: {available}.")
 
 
-def _read_worksheet(worksheet: ReadOnlyWorksheet, header_row: int | None) -> Table:
-    """Turn a worksheet into a table."""
+def _read_worksheet(
+    worksheet: ReadOnlyWorksheet, header_row: int | None, cell_range: CellRange | None
+) -> Table:
+    """Turn a worksheet, or the part of it given by ``cell_range``, into a table."""
     worksheet.reset_dimensions()  # some generators write a wrong size hint
     # The stubs declare iter_rows for the normal Worksheet only.
     rows: RawRow = worksheet.iter_rows(values_only=True)  # type: ignore[misc]
+    last_row: int | None = None
+    if cell_range is not None:
+        first, last = cell_range.first_column - 1, cell_range.last_column
+        rows = (raw[first:last] for raw in rows)
+        header_row = header_row or cell_range.first_row
+        last_row = cell_range.last_row
 
     header_number, header_cells = _find_header(rows, header_row, worksheet.title)
     columns = _build_columns(header_cells, header_number, worksheet.title)
@@ -186,7 +200,9 @@ def _read_worksheet(worksheet: ReadOnlyWorksheet, header_row: int | None) -> Tab
     data_rows: list[tuple[CellValue, ...]] = []
     empty_rows = 0
     ignored_cells = 0
-    for raw in rows:
+    for number, raw in enumerate(rows, start=header_number + 1):
+        if last_row is not None and number > last_row:
+            break
         cells = [normalize_cell(value) for value in raw]
         if all(cell is None for cell in cells):
             empty_rows += 1

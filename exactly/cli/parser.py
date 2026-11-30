@@ -6,7 +6,9 @@ import argparse
 from pathlib import Path
 
 from exactly import display_version
+from exactly.domain.definition import CellRange, parse_range
 from exactly.domain.normalize import normalize_name
+from exactly.errors import InputError
 
 DEFAULT_DB = Path("exactly.db")
 
@@ -30,6 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_logging_options(parser, top_level=True)
 
     subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
+    _add_define_command(subparsers)
     _add_snapshot_command(subparsers)
     _add_log_command(subparsers)
     _add_diff_command(subparsers)
@@ -84,6 +87,56 @@ def _add_layout_options(parser: argparse.ArgumentParser) -> None:
         metavar="N",
         help="1-based row number of the header (default: first non-empty row)",
     )
+    parser.add_argument(
+        "--range",
+        type=_range_argument,
+        metavar="RANGE",
+        help="part of the sheet that holds the table, for example A1:AB500 or A1:AB",
+    )
+
+
+def _range_argument(text: str) -> CellRange:
+    """Parse ``--range``; report a bad value as a normal usage error."""
+    try:
+        return parse_range(text)
+    except InputError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _add_definition_options(parser: argparse.ArgumentParser) -> None:
+    """Add ``--definition`` and ``--table``."""
+    parser.add_argument(
+        "--definition",
+        type=Path,
+        metavar="FILE",
+        help="definition file (JSON): range, column types and roles, key columns",
+    )
+    parser.add_argument(
+        "--table",
+        metavar="ID",
+        help="table of the definition to use (needed if it holds more than one)",
+    )
+
+
+def _add_define_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Define ``exactly define FILE``."""
+    define = subparsers.add_parser(
+        "define",
+        help="suggest a definition (column types, key, ignored columns) for a workbook",
+        description=(
+            "Read a workbook and suggest a definition: a type and a role for every "
+            "column. Without --output the definition (JSON) is printed; with --output "
+            "it is saved and a summary with the reasons is printed. Edit the file, then "
+            "use it with --definition."
+        ),
+    )
+    define.add_argument("file", type=Path, help="the workbook (.xlsx, .xlsm)")
+    _add_layout_options(define)
+    define.add_argument("--name", metavar="NAME", help="name of the definition and its table")
+    define.add_argument(
+        "--output", type=Path, metavar="FILE", help="write the definition to this file"
+    )
+    _add_logging_options(define, top_level=False)
 
 
 def _add_key_option(parser: argparse.ArgumentParser, help_text: str) -> None:
@@ -114,6 +167,7 @@ def _add_snapshot_command(subparsers: argparse._SubParsersAction[argparse.Argume
         "(required for a new dataset, afterwards the stored key is reused)",
     )
     _add_layout_options(snapshot)
+    _add_definition_options(snapshot)
     _add_store_options(snapshot)
     snapshot.add_argument("--label", metavar="TEXT", help="free text stored with the snapshot")
     snapshot.add_argument(
@@ -163,6 +217,7 @@ def _add_diff_command(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
         "key column that identifies a row; repeat for a composite key (files only)",
     )
     _add_layout_options(diff)
+    _add_definition_options(diff)
     _add_store_options(diff)
     diff.add_argument(
         "--output",

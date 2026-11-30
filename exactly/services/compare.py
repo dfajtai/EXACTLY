@@ -1,15 +1,20 @@
-"""Use case: compare two Excel files."""
+"""Use case: compare two Excel files, or two stored snapshots."""
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
+from exactly.domain.convert import drop_columns
+from exactly.domain.definition import CellRange, TableDef
 from exactly.domain.differ import diff_tables
-from exactly.domain.models import DiffResult
+from exactly.domain.models import DiffResult, Table
+from exactly.errors import InputError
 from exactly.infrastructure.excel import read_table
 from exactly.infrastructure.storage import SnapshotStore
+from exactly.services.definitions import Layout, apply_to_table, resolve_layout
 
 logger = logging.getLogger(__name__)
 
@@ -20,26 +25,41 @@ def compare_files(
     key_columns: Sequence[str],
     sheet: str | None = None,
     header_row: int | None = None,
+    cell_range: CellRange | None = None,
+    definition: TableDef | None = None,
 ) -> DiffResult:
     """Read two workbooks and compare the selected worksheet.
+
+    With a definition, both files are read the way it says (sheet, range),
+    values are converted to the defined types, excluded columns are dropped
+    and ignored columns are left out of the comparison. The key comes from
+    the definition unless ``key_columns`` is given.
 
     Args:
         old_path: The older workbook.
         new_path: The newer workbook.
-        key_columns: Column names that together identify a row.
+        key_columns: Column names that together identify a row. May be empty
+            if the definition has key columns.
         sheet: Worksheet name used in both files. Defaults to the first sheet.
         header_row: 1-based header row used in both files.
+        cell_range: Part of the sheet that holds the table.
+        definition: Table definition to apply, if any.
 
     Returns:
         The differences between the two tables.
 
     Raises:
-        InputError: If a file or a key column is unusable (see
-            ``read_table`` and ``diff_tables``).
+        InputError: If a file, a key column or the definition is unusable.
     """
-    old = read_table(old_path, sheet=sheet, header_row=header_row)
-    new = read_table(new_path, sheet=sheet, header_row=header_row)
-    result = diff_tables(old, new, key_columns)
+    keys = tuple(key_columns) or (definition.key_columns if definition else ())
+    if not keys:
+        raise InputError("Comparing two files needs at least one --key COLUMN or a definition.")
+    layout = resolve_layout(definition, sheet, header_row, cell_range)
+    old = _read(old_path, layout, definition)
+    new = _read(new_path, layout, definition)
+
+    ignored = definition.ignored_columns if definition else ()
+    result = _diff(old, new, keys, ignored)
 
     logger.info(
         "Compared %s and %s: %d changed cells or rows, %d unchanged rows",
@@ -61,6 +81,7 @@ def compare_snapshots(
     dataset: str | None,
     first: int,
     second: int,
+    definition: TableDef | None = None,
 ) -> tuple[str, DiffResult]:
     """Compare two stored snapshots of one dataset.
 
@@ -69,6 +90,8 @@ def compare_snapshots(
         dataset: Dataset name, or ``None`` if the database holds only one.
         first: Number of the older snapshot.
         second: Number of the newer snapshot.
+        definition: If given, its ignored columns are left out of the
+            comparison. Stored values are not converted again.
 
     Returns:
         The dataset name and the differences, using the dataset's key.
@@ -82,7 +105,8 @@ def compare_snapshots(
         keys = store.key_columns(name) or ()
         old = store.load_table(name, first)
         new = store.load_table(name, second)
-    result = diff_tables(old, new, keys)
+    ignored = definition.ignored_columns if definition else ()
+    result = _diff(old, new, keys, ignored)
     logger.info(
         "Compared snapshots #%d and #%d of '%s': %d changed cells or rows",
         first,
@@ -91,3 +115,20 @@ def compare_snapshots(
         len(result.changes),
     )
     return name, result
+
+
+def _read(path: Path, layout: Layout, definition: TableDef | None) -> Table:
+    """Read one workbook and apply the definition, if any."""
+    table = read_table(
+        path, sheet=layout.sheet, header_row=layout.header_row, cell_range=layout.cell_range
+    )
+    return apply_to_table(table, definition).table if definition else table
+
+
+def _diff(old: Table, new: Table, keys: Sequence[str], ignored: tuple[str, ...]) -> DiffResult:
+    """Compare two tables, leaving out the ignored columns."""
+    if not ignored:
+        return diff_tables(old, new, keys)
+    result = diff_tables(drop_columns(old, ignored), drop_columns(new, ignored), keys)
+    shown = tuple(n for n in ignored if n in old.columns or n in new.columns)
+    return replace(result, ignored_columns=shown)

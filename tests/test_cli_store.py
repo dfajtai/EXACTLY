@@ -58,7 +58,7 @@ def test_new_dataset_needs_a_key(
 
     assert snap(db, path) == EXIT_USAGE
 
-    assert "--key is required" in capsys.readouterr().err
+    assert "is required for a new dataset" in capsys.readouterr().err
     assert not db.exists()
 
 

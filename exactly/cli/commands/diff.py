@@ -8,8 +8,10 @@ import sys
 from pathlib import Path
 
 from exactly.cli.exit_codes import EXIT_CHANGES, EXIT_OK
+from exactly.domain.definition import TableDef
 from exactly.domain.models import DiffResult
 from exactly.errors import InputError
+from exactly.infrastructure.definition_io import load_definition
 from exactly.infrastructure.reporting import format_html, format_text
 from exactly.services.compare import compare_files, compare_snapshots
 
@@ -54,10 +56,19 @@ def run(args: argparse.Namespace) -> int:
 
 def _compare_files(args: argparse.Namespace) -> tuple[DiffResult, str, str]:
     """Compare two files; ``--key`` is required."""
-    if not args.key:
-        raise InputError("Comparing two files needs at least one --key COLUMN.")
+    table_def = _table_definition(args)
+    if not args.key and not (table_def and table_def.key_columns):
+        raise InputError("Comparing two files needs at least one --key COLUMN or a definition.")
     old, new = Path(args.old), Path(args.new)
-    result = compare_files(old, new, args.key, sheet=args.sheet, header_row=args.header_row)
+    result = compare_files(
+        old,
+        new,
+        args.key or [],
+        sheet=args.sheet,
+        header_row=args.header_row,
+        cell_range=args.range,
+        definition=table_def,
+    )
     return result, old.name, new.name
 
 
@@ -69,6 +80,7 @@ def _compare_snapshots(args: argparse.Namespace) -> tuple[DiffResult, str, str]:
             ("--key", args.key),
             ("--sheet", args.sheet),
             ("--header-row", args.header_row),
+            ("--range", args.range),
         )
         if value
     ]
@@ -78,8 +90,17 @@ def _compare_snapshots(args: argparse.Namespace) -> tuple[DiffResult, str, str]:
             "the key and layout are stored with the dataset."
         )
     first, second = int(args.old), int(args.new)
-    dataset, result = compare_snapshots(args.db, args.dataset, first, second)
+    dataset, result = compare_snapshots(
+        args.db, args.dataset, first, second, definition=_table_definition(args)
+    )
     return result, f"{dataset} #{first}", f"{dataset} #{second}"
+
+
+def _table_definition(args: argparse.Namespace) -> TableDef | None:
+    """Load the table definition chosen with ``--definition`` and ``--table``, if any."""
+    if not args.definition:
+        return None
+    return load_definition(args.definition).table(args.table)
 
 
 def _wants_html(args: argparse.Namespace) -> bool:

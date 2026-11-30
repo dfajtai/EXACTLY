@@ -10,6 +10,7 @@ import pytest
 from openpyxl import Workbook
 from openpyxl.utils.datetime import CALENDAR_MAC_1904
 
+from exactly.domain.definition import parse_range
 from exactly.errors import InputError
 from exactly.infrastructure.excel import read_table, read_workbook
 
@@ -302,3 +303,27 @@ def test_header_line_breaks_become_spaces(
     )
 
     assert read_table(path).columns == ("Név", "Születési dátum")
+
+
+def test_range_selects_columns_and_rows(make_workbook: Callable[..., Path], tmp_path: Path) -> None:
+    rows = [
+        ["junk", "junk", "junk", "junk"],
+        ["x", "id", "name", "out"],
+        ["x", 1, "Anna", "z"],
+        ["x", 2, "Béla", "z"],
+        ["x", 3, "Cecil", "z"],
+    ]
+    path = make_workbook(tmp_path / "r.xlsx", rows)
+
+    table = read_table(path, cell_range=parse_range("B2:C4"))
+
+    assert table.columns == ("id", "name")
+    assert table.rows == ((1, "Anna"), (2, "Béla"))
+
+
+def test_open_ended_range_reads_to_the_last_row(
+    make_workbook: Callable[..., Path], tmp_path: Path
+) -> None:
+    path = make_workbook(tmp_path / "r.xlsx", [["id", "name"], [1, "a"], [2, "b"]])
+
+    assert len(read_table(path, cell_range=parse_range("A1:B")).rows) == 2

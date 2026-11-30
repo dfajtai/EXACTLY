@@ -6,6 +6,7 @@ import argparse
 import sys
 
 from exactly.cli.exit_codes import EXIT_OK
+from exactly.infrastructure.definition_io import load_definition
 from exactly.services.snapshot import take_snapshot
 
 
@@ -19,9 +20,11 @@ def run(args: argparse.Namespace) -> int:
         ``EXIT_OK`` on success.
 
     Raises:
-        InputError: For unusable input or an identical, already stored file.
+        InputError: For unusable input, an unusable definition or an identical,
+            already stored file.
         StorageError: If the database cannot be used.
     """
+    table_def = load_definition(args.definition).table(args.table) if args.definition else None
     info = take_snapshot(
         db_path=args.db,
         file_path=args.file,
@@ -32,6 +35,8 @@ def run(args: argparse.Namespace) -> int:
         label=args.label,
         force=args.force,
         include_author=not args.no_author,
+        cell_range=args.range,
+        definition=table_def,
     )
     sys.stdout.write(
         f"Stored snapshot #{info.seq} of dataset '{info.dataset}' "

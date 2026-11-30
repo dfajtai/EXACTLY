@@ -9,6 +9,7 @@ import html
 import json
 from collections.abc import Sequence
 
+from exactly.domain.definition import ColumnRole
 from exactly.domain.models import (
     CellValue,
     Change,
@@ -20,6 +21,7 @@ from exactly.domain.models import (
     RowHistory,
     SnapshotInfo,
 )
+from exactly.domain.suggest import TableSuggestion
 
 EMPTY = "<empty>"
 
@@ -43,6 +45,11 @@ def format_text(result: DiffResult, old_label: str, new_label: str) -> str:
     lines = [
         f"Comparing {old_label} -> {new_label}",
         f"Key: {', '.join(result.key_columns)}",
+        *(
+            [f"Ignored columns: {', '.join(result.ignored_columns)}"]
+            if result.ignored_columns
+            else []
+        ),
         "",
         (
             f"Summary: {len(added)} added, {len(removed)} removed, "
@@ -135,7 +142,13 @@ def format_html(result: DiffResult, old_label: str, new_label: str) -> str:
 
     body = [
         f"<h1>{esc(title)}</h1>",
-        f"<p class='muted'>Key: {esc(', '.join(result.key_columns))}</p>",
+        f"<p class='muted'>Key: {esc(', '.join(result.key_columns))}"
+        + (
+            f"<br>Ignored columns: {esc(', '.join(result.ignored_columns))}"
+            if result.ignored_columns
+            else ""
+        )
+        + "</p>",
         "<p class='summary'>"
         f"<span class='a'>{len(added)} added</span>"
         f"<span class='r'>{len(removed)} removed</span>"
@@ -377,3 +390,38 @@ def _describe_entry(entry: HistoryEntry, key_columns: tuple[str, ...]) -> list[s
     if not lines:
         lines.append("(unchanged)")
     return lines
+
+
+def format_suggestion(suggestion: TableSuggestion, rows: int, saved_to: str) -> str:
+    """Summarize a suggested definition: type, role and the reason per column.
+
+    Args:
+        suggestion: The suggestion to describe.
+        rows: Number of data rows that were looked at.
+        saved_to: Where the definition was saved, for the first line.
+
+    Returns:
+        The summary, ending with a newline.
+    """
+    columns = suggestion.columns
+    titles = ("Column", "Type", "Role", "Why")
+    table = [(s.column.name, s.column.type.value, s.column.role.value, s.reason) for s in columns]
+    widths = [max(len(titles[i]), *(len(r[i]) for r in table)) for i in range(3)]
+    lines = [f"Definition saved to {saved_to} ({len(columns)} columns, {rows} rows looked at)", ""]
+    for cells in [titles, *table]:
+        head = "  ".join(cells[i].ljust(widths[i]) for i in range(3))
+        lines.append(f"  {head}  {cells[3]}")
+    lines.append("")
+    keys = [s.column.name for s in columns if s.column.role is ColumnRole.KEY]
+    if keys:
+        lines.append(f"Key: {', '.join(keys)}")
+    elif suggestion.key_candidates:
+        lines.append(
+            "No key chosen. Columns with unique values: "
+            + ", ".join(suggestion.key_candidates)
+            + '. Set "role": "key" on the right one.'
+        )
+    else:
+        lines.append("No key chosen: no column has unique, non-empty values. Use a composite key.")
+    lines.append("Review the file, then use it with --definition.")
+    return "\n".join(lines) + "\n"

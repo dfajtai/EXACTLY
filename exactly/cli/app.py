@@ -14,6 +14,7 @@ import sys
 from collections.abc import Callable, Sequence
 
 from exactly import display_version
+from exactly.cli.commands import define as define_command
 from exactly.cli.commands import diff as diff_command
 from exactly.cli.commands import history as history_command
 from exactly.cli.commands import log as log_command
@@ -34,6 +35,7 @@ PROGRAM = "exactly"
 
 # Subcommand name -> function taking the parsed arguments, returning an exit code.
 COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "define": define_command.run,
     "snapshot": snapshot_command.run,
     "log": log_command.run,
     "diff": diff_command.run,
