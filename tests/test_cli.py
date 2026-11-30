@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from exactly import __version__
+from exactly import display_version
 from exactly.cli import main
 from exactly.cli.exit_codes import (
     EXIT_INTERNAL,
@@ -28,7 +28,7 @@ def test_version_flag_prints_version(capsys: pytest.CaptureFixture) -> None:
         main(["--version"])
 
     assert excinfo.value.code == 0
-    assert capsys.readouterr().out.strip() == "exactly " + __version__
+    assert capsys.readouterr().out.strip() == "exactly " + display_version()
 
 
 def test_no_arguments_prints_help_and_returns_usage_code(
@@ -47,7 +47,7 @@ def test_module_entry_point_runs() -> None:
     )
 
     assert result.returncode == 0
-    assert __version__ in result.stdout
+    assert display_version() in result.stdout
 
 
 @pytest.mark.parametrize(

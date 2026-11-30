@@ -8,6 +8,9 @@ if not exist ".venv\Scripts\python.exe" (
     goto end
 )
 
+rem Bake the commit id into the build (skipped if git is not installed).
+for /f %%i in ('git rev-parse --short HEAD 2^>nul') do >exactly\_build.py echo COMMIT = "%%i"
+
 ".venv\Scripts\python.exe" -m nuitka --onefile --assume-yes-for-downloads --output-dir=dist --output-filename=exactly.exe exactly
 if errorlevel 1 (
     echo.

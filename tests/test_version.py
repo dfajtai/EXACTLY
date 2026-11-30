@@ -5,9 +5,13 @@ from pathlib import Path
 import exactly
 
 
-def test_package_version_extends_version_file() -> None:
-    """VERSION holds MAJOR.MINOR.0; the hook may only raise the patch number."""
+def test_version_matches_version_file() -> None:
     version_file = Path(__file__).resolve().parent.parent / "VERSION"
-    base = version_file.read_text(encoding="utf-8").strip()
-    assert exactly.__version__.startswith(base.rsplit(".", 1)[0] + ".")
-    assert all(part.isdigit() for part in exactly.__version__.split("."))
+    assert version_file.read_text(encoding="utf-8").strip() == exactly.__version__
+
+
+def test_display_version_starts_with_v_and_version() -> None:
+    shown = exactly.display_version()
+    assert shown.startswith(f"v{exactly.__version__}")
+    suffix = shown[len(f"v{exactly.__version__}") :]
+    assert suffix == "" or (suffix.startswith(".") and suffix[1:].isalnum())

@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from exactly import __version__
+from exactly import display_version
 from exactly.domain.normalize import normalize_name
 
 DEFAULT_DB = Path("exactly.db")
@@ -25,7 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--version",
         action="version",
-        version=f"%(prog)s {__version__}",
+        version=f"%(prog)s {display_version()}",
     )
     _add_logging_options(parser, top_level=True)
 

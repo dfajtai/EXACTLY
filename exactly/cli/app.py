@@ -13,7 +13,7 @@ import platform
 import sys
 from collections.abc import Callable, Sequence
 
-from exactly import __version__
+from exactly import display_version
 from exactly.cli.commands import diff as diff_command
 from exactly.cli.commands import history as history_command
 from exactly.cli.commands import log as log_command
@@ -77,7 +77,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         logger.debug(
             "%s %s, Python %s, %s",
             PROGRAM,
-            __version__,
+            display_version(),
             platform.python_version(),
             platform.platform(),
         )

@@ -8,6 +8,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Version display is `v0.1.0.<commit id>` (`exactly --version`, debug log). The
+  base version is raised by hand; the commit id is written by the `post-commit`
+  hook and by `build.bat`. The automatic patch counter was removed.
+
+### Changed
+
 - ARCHITECTURE.md section 15: design of definitions (table range, column types
   and roles), type suggestion, project file and GUI. Milestones renumbered
   (M5 definition, M6 project, M7 GUI, M8 packaging).
