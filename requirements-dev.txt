@@ -1,0 +1,10 @@
+-r requirements.txt
+
+# Tests, lint, typing
+pytest>=8.0
+ruff>=0.6
+mypy>=1.11
+
+# Packaging (build on Windows; Nuitka needs a C compiler, e.g. MSVC or MinGW64)
+nuitka>=2.4
+zstandard>=0.22  # optional: smaller --onefile output

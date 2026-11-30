@@ -1,0 +1,84 @@
+# EXACTLY
+
+**EX**cel **A**rchiving and **C**hange **T**racking **L**og for **Y**ears
+
+Track changes for Excel tables, like Word's *Track Changes* but computed
+after the fact: feed EXACTLY successive versions of a workbook and it tells
+you which rows were added, removed or modified, cell by cell, and keeps a
+history you can query years later.
+
+> Status: **planning**. No code yet. See [ARCHITECTURE.md](ARCHITECTURE.md)
+> for the design and the milestone list, and [CHANGELOG.md](CHANGELOG.md)
+> for what has changed.
+
+## Goals (MVP)
+
+- Compare two versions of an Excel table, matching rows by a **key column**
+  (not by row number, so inserted or re-sorted rows are not false changes).
+- Store each version as a snapshot in a single local SQLite file.
+- Report changes between any two stored versions: added, removed, modified
+  rows with old and new cell values.
+- Ship as a single Windows `.exe` built with Nuitka. No Python and no Excel
+  installation needed on the target machine.
+
+## Non-goals (for now)
+
+- No GUI. A command line tool is enough to prove the idea.
+- No live Excel integration (no COM, no add-in, no macros).
+- No `.xls` (BIFF) files, only `.xlsx` / `.xlsm`.
+- No formula tracking, only the cached values Excel stored in the file.
+- No multi-user or server mode.
+
+## Compatibility
+
+| Item | Support |
+| --- | --- |
+| Files written by Excel | 2010 (baseline), 2013, 2016, 2019, 2021, 365 |
+| File formats | `.xlsx`, `.xlsm` (Office Open XML) |
+| Build and run OS | Windows 10 or newer (64-bit) |
+| Python (development) | 3.12 |
+
+Excel is never launched, so the installed Office version does not matter.
+Only the version of the *file* does. Details and caveats are in
+[ARCHITECTURE.md](ARCHITECTURE.md#excel-compatibility).
+
+## Planned usage
+
+```text
+exactly snapshot sales.xlsx --sheet Data --key OrderId --label "2024 Q1"
+exactly log
+exactly diff 1 2
+exactly diff old.xlsx new.xlsx --sheet Data --key OrderId   # no database needed
+exactly history 10042
+```
+
+Commands are final only once the matching milestone is done.
+
+## Development setup
+
+```text
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-dev.txt
+pytest
+ruff check .
+mypy
+```
+
+## Building the executable
+
+```text
+python -m nuitka --onefile --assume-yes-for-downloads --output-dir=dist exactly
+```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md#packaging) for details.
+
+## History
+
+An earlier C# / Avalonia prototype is preserved on the
+`archive/csharp-avalonia` branch (tag `archive-csharp-avalonia`).
+This repository restarts from scratch in Python.
+
+## License
+
+Not decided yet.
