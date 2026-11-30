@@ -61,6 +61,12 @@ exactly diff old.xlsx new.xlsx --key OrderId                  # compare files, n
   column is needed once; later snapshots of the dataset reuse it.
 - Repeat `--key` for a composite key. Use `--sheet` and `--header-row` to pick
   the table inside the workbook.
+- Saving the same data again (even re-sorted, or re-saved by Excel) is
+  recognized by a content hash and refused unless `--force`.
+- Each snapshot also records the file size, its modification time and the
+  properties stored in the file (author, last saved by, dates, title, tags).
+  `exactly log --details` shows them. Author names are personal data:
+  `snapshot --no-author` leaves them out.
 - `exactly diff ... --exit-code` returns 1 if there are differences, for
   scripts. `--output PATH` writes the report to a file.
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a

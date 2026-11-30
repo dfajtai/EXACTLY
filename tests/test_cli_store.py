@@ -256,3 +256,97 @@ def test_verbose_flag_prints_progress_for_snapshot(
     snap(db, path, "--key", "OrderId", "-v")
 
     assert "INFO: Stored snapshot #1" in capsys.readouterr().err
+
+
+# --- content hash and document properties -------------------------------
+
+
+def test_resaved_file_with_the_same_data_is_refused(
+    db: Path, tmp_path: Path, make_workbook: Maker, capsys: pytest.CaptureFixture
+) -> None:
+    first = make_workbook(tmp_path / "a.xlsx", V1)
+    resaved = make_workbook(tmp_path / "b.xlsx", V1, keywords="touched")  # other bytes
+    assert snap(db, first, "--key", "OrderId", "--dataset", "d") == EXIT_OK
+    capsys.readouterr()
+
+    assert snap(db, resaved, "--dataset", "d") == EXIT_USAGE
+
+    assert "has the same data as snapshot #1" in capsys.readouterr().err
+
+
+def test_reordered_rows_count_as_the_same_data(
+    db: Path, tmp_path: Path, make_workbook: Maker, capsys: pytest.CaptureFixture
+) -> None:
+    first = make_workbook(tmp_path / "a.xlsx", V1)
+    reordered = make_workbook(tmp_path / "b.xlsx", [V1[0], V1[2], V1[1]])
+    assert snap(db, first, "--key", "OrderId", "--dataset", "d") == EXIT_OK
+    capsys.readouterr()
+
+    assert snap(db, reordered, "--dataset", "d") == EXIT_USAGE
+    assert snap(db, reordered, "--dataset", "d", "--force") == EXIT_OK
+
+
+def test_log_shows_who_saved_each_version(
+    db: Path, tmp_path: Path, make_workbook: Maker, capsys: pytest.CaptureFixture
+) -> None:
+    path = make_workbook(tmp_path / "a.xlsx", V1, lastModifiedBy="Béla")
+    assert snap(db, path, "--key", "OrderId") == EXIT_OK
+    capsys.readouterr()
+
+    assert main(["log", "--db", str(db)]) == EXIT_OK
+
+    out = capsys.readouterr().out
+    assert "Saved by" in out
+    assert "Béla" in out
+
+
+def test_log_details_lists_hashes_size_and_properties(
+    db: Path, tmp_path: Path, make_workbook: Maker, capsys: pytest.CaptureFixture
+) -> None:
+    path = make_workbook(
+        tmp_path / "a.xlsx",
+        V1,
+        creator="Anna",
+        lastModifiedBy="Béla",
+        title="Orders",
+        keywords="q1",
+    )
+    assert snap(db, path, "--key", "OrderId") == EXIT_OK
+    capsys.readouterr()
+
+    assert main(["log", "--db", str(db), "--details"]) == EXIT_OK
+
+    out = capsys.readouterr().out
+    assert "#1 details" in out
+    assert f"{path.stat().st_size} bytes" in out
+    assert "File SHA-256:" in out and "Content SHA-256:" in out
+    assert "Created by:  Anna" in out
+    assert "Saved by:    Béla" in out
+    assert "Title:       Orders" in out
+    assert "Keywords:    q1" in out
+
+
+def test_no_author_leaves_names_out_but_keeps_the_rest(
+    db: Path, tmp_path: Path, make_workbook: Maker, capsys: pytest.CaptureFixture
+) -> None:
+    path = make_workbook(tmp_path / "a.xlsx", V1, creator="Anna", lastModifiedBy="Béla", title="T")
+    assert snap(db, path, "--key", "OrderId", "--no-author") == EXIT_OK
+    capsys.readouterr()
+
+    assert main(["log", "--db", str(db), "--details"]) == EXIT_OK
+
+    out = capsys.readouterr().out
+    assert "Anna" not in out and "Béla" not in out
+    assert "Title:       T" in out
+
+
+def test_history_shows_who_saved_the_version(
+    db: Path, tmp_path: Path, make_workbook: Maker, capsys: pytest.CaptureFixture
+) -> None:
+    path = make_workbook(tmp_path / "a.xlsx", V1, lastModifiedBy="Béla")
+    assert snap(db, path, "--key", "OrderId") == EXIT_OK
+    capsys.readouterr()
+
+    assert main(["history", "1", "--db", str(db)]) == EXIT_OK
+
+    assert "(saved by Béla," in capsys.readouterr().out

@@ -117,7 +117,12 @@ def _add_snapshot_command(subparsers: argparse._SubParsersAction[argparse.Argume
     snapshot.add_argument(
         "--force",
         action="store_true",
-        help="store even if the file is identical to the latest snapshot",
+        help="store even if the data equals the latest snapshot",
+    )
+    snapshot.add_argument(
+        "--no-author",
+        action="store_true",
+        help="do not store the author names found in the file (creator, last saved by)",
     )
     _add_logging_options(snapshot, top_level=False)
 
@@ -130,6 +135,11 @@ def _add_log_command(subparsers: argparse._SubParsersAction[argparse.ArgumentPar
         description="List the datasets in the database and their snapshots.",
     )
     _add_store_options(log)
+    log.add_argument(
+        "--details",
+        action="store_true",
+        help="also show size, hashes and document properties of every snapshot",
+    )
     _add_logging_options(log, top_level=False)
 
 

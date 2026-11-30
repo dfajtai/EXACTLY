@@ -91,11 +91,12 @@ exactly/
         models.py       Table, Change, DiffResult, SnapshotInfo, ...     (done)
         differ.py       two tables -> DiffResult                         (done)
         normalize.py    cell value normalization                         (done)
+        fingerprint.py  content hash of a table                          (done)
 
     infrastructure/     I/O adapters, one technology each
         excel.py        xlsx -> Table (only place importing openpyxl)  (done)
         storage.py      SQLite (only place importing sqlite3)            (done)
-        files.py        file hashing                                     (done)
+        files.py        file hash, size, modification time               (done)
         reporting.py    diff, log, history -> text (done) / HTML (M4)
 tests/
     data/               small synthetic .xlsx fixtures
@@ -249,7 +250,16 @@ CREATE TABLE snapshot (
     taken_at    TEXT NOT NULL,           -- UTC, ISO 8601
     label       TEXT,
     source_name TEXT NOT NULL,           -- file name only, no path
-    source_sha256 TEXT NOT NULL,
+    source_sha256 TEXT NOT NULL,         -- hash of the file bytes
+    content_sha256 TEXT NOT NULL,        -- hash of the data, see 8.1
+    source_size INTEGER NOT NULL,        -- bytes
+    source_modified TEXT NOT NULL,       -- file system mtime, UTC
+    doc_creator TEXT,                    -- properties stored inside the file
+    doc_last_modified_by TEXT,
+    doc_created TEXT,
+    doc_modified TEXT,
+    doc_title   TEXT,
+    doc_keywords TEXT,                   -- the "tags" field
     columns     TEXT NOT NULL,           -- JSON array, in file order
     UNIQUE (dataset_id, seq)
 );
@@ -271,8 +281,9 @@ Decisions:
 - **Full snapshots, not deltas.** Simpler and robust; a diff is computed on
   demand. For tables of a few thousand rows over some years the size is
   negligible. Revisit only if real files prove otherwise.
-- Re-adding a file with an identical `source_sha256` as the latest snapshot
-  is refused unless `--force`.
+- Storing data whose `content_sha256` equals the latest snapshot's is refused
+  unless `--force`. The message says whether the file is byte-identical or
+  was only saved again.
 - Changes are not stored, they are always derived. No second source of truth.
 - `schema_version` allows later migrations without guessing. A database with
   another version is refused with a clear message; no migration exists yet.
@@ -285,16 +296,47 @@ Decisions:
 - Read commands never create a database; a typo in `--db` is an error.
 - A file that is not an EXACTLY database (other SQLite file, junk, empty
   file) is rejected, never modified.
+- Schema version is 2. Databases of version 1 (development builds before the
+  first release) are refused with an explicit message, not migrated.
 - The dataset's key columns are fixed when it is created. Later snapshots
   must use the same key (or omit `--key` to reuse it); another key needs
   another `--dataset` name.
+
+### 8.1 Fingerprints and provenance
+
+Three kinds of information identify and describe a snapshot's source:
+
+- **File hash** (`source_sha256`): SHA-256 of the bytes. Changes whenever the
+  workbook is saved again, even without edits, so it only proves "this exact
+  file".
+- **Content hash** (`content_sha256`, `domain/fingerprint.py`): SHA-256 over
+  the normalized data. Row order and column order are ignored, values keep
+  their type, duplicate rows count. Equal content hashes mean the diff would
+  show no differences (the differ's float tolerance does not apply to the
+  hash, which is stricter). This is what detects "saved again, nothing
+  changed".
+- **Provenance**, stored as information, never as proof:
+  - *Document properties* read from the file: creator, last modified by,
+    created, modified, title, keywords. These are what Windows Explorer shows
+    as author, dates and tags. They travel with the file, but anyone can edit
+    or blank them.
+  - *File system facts* at snapshot time: size and modification time. Copying
+    a file often resets the modification time.
+
+Not stored: the file owner (needs Windows-specific code or an extra
+dependency, and changes when a file is copied) and the folder path.
+
+Privacy: author names are personal data. `snapshot --no-author` leaves
+`creator` and `last modified by` out. The database is a plain local file; keep
+it as protected as the workbooks themselves.
 
 ## 9. Command line
 
 ```text
 exactly snapshot FILE --key COL [--key COL ...] [--sheet NAME] [--dataset NAME]
                       [--label TEXT] [--header-row N] [--db PATH] [--force]
-exactly log           [--dataset NAME] [--db PATH]
+                      [--no-author]
+exactly log           [--dataset NAME] [--db PATH] [--details]
 exactly diff A B      A, B = snapshot numbers  -> uses the database
 exactly diff A.xlsx B.xlsx --key COL ...        -> no database  (implemented)
                       [--sheet NAME] [--header-row N] [--output PATH]

@@ -19,12 +19,19 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Callable, TypeVar, cast
 
-from exactly.domain.models import CellValue, Key, SnapshotInfo, Table
+from exactly.domain.models import (
+    CellValue,
+    DocumentProperties,
+    Key,
+    SnapshotInfo,
+    SourceInfo,
+    Table,
+)
 from exactly.errors import InputError, StorageError
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE dataset (
@@ -40,6 +47,15 @@ CREATE TABLE snapshot (
     label         TEXT,
     source_name   TEXT NOT NULL,
     source_sha256 TEXT NOT NULL,
+    content_sha256 TEXT NOT NULL,
+    source_size   INTEGER NOT NULL,
+    source_modified TEXT NOT NULL,
+    doc_creator   TEXT,
+    doc_last_modified_by TEXT,
+    doc_created   TEXT,
+    doc_modified  TEXT,
+    doc_title     TEXT,
+    doc_keywords  TEXT,
     columns       TEXT NOT NULL,
     UNIQUE (dataset_id, seq)
 );
@@ -55,7 +71,9 @@ CREATE TABLE schema_version (version INTEGER NOT NULL);
 """
 
 _SNAPSHOT_COLUMNS = """
-    s.seq, s.taken_at, s.label, s.source_name, s.source_sha256, s.columns,
+    s.seq, s.taken_at, s.label, s.source_name, s.source_sha256, s.content_sha256,
+    s.source_size, s.source_modified, s.doc_creator, s.doc_last_modified_by,
+    s.doc_created, s.doc_modified, s.doc_title, s.doc_keywords, s.columns,
     (SELECT COUNT(*) FROM snapshot_row r WHERE r.snapshot_id = s.id)
 """
 
@@ -198,8 +216,7 @@ class SnapshotStore:
         key_columns: tuple[str, ...],
         table: Table,
         key_indexes: Sequence[int],
-        source_name: str,
-        source_sha256: str,
+        source: SourceInfo,
         label: str | None,
         taken_at: str,
         force: bool = False,
@@ -214,18 +231,17 @@ class SnapshotStore:
             key_columns: Key column names; must match an existing dataset.
             table: The data to store, all rows.
             key_indexes: Column index of each key column in ``table``.
-            source_name: File name the data came from.
-            source_sha256: SHA-256 of that file.
+            source: The file the data came from, with its hashes and properties.
             label: Optional free text.
             taken_at: UTC timestamp in ISO 8601.
-            force: Store even if the file is identical to the latest snapshot.
+            force: Store even if the content equals the latest snapshot.
 
         Returns:
             The metadata of the new snapshot.
 
         Raises:
             InputError: If the key columns differ from the dataset's, or the
-                file is identical to the latest snapshot and ``force`` is off.
+                content equals the latest snapshot and ``force`` is off.
         """
         with self._conn:  # one transaction; rolls back on any exception
             row = self._conn.execute(
@@ -247,27 +263,39 @@ class SnapshotStore:
                     )
 
             latest = self._conn.execute(
-                "SELECT seq, source_sha256 FROM snapshot WHERE dataset_id = ? "
-                "ORDER BY seq DESC LIMIT 1",
+                "SELECT seq, source_sha256, content_sha256 FROM snapshot "
+                "WHERE dataset_id = ? ORDER BY seq DESC LIMIT 1",
                 (dataset_id,),
             ).fetchone()
-            if latest is not None and latest[1] == source_sha256 and not force:
+            if latest is not None and latest[2] == source.content_sha256 and not force:
+                same = "is identical to" if latest[1] == source.sha256 else "has the same data as"
                 raise InputError(
-                    f"'{source_name}' is identical to snapshot #{latest[0]} of dataset "
+                    f"'{source.name}' {same} snapshot #{latest[0]} of dataset "
                     f"'{dataset}'. Use --force to store it anyway."
                 )
             seq = 1 if latest is None else latest[0] + 1
 
             cursor = self._conn.execute(
                 "INSERT INTO snapshot (dataset_id, seq, taken_at, label, source_name, "
-                "source_sha256, columns) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "source_sha256, content_sha256, source_size, source_modified, doc_creator, "
+                "doc_last_modified_by, doc_created, doc_modified, doc_title, doc_keywords, "
+                "columns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     dataset_id,
                     seq,
                     taken_at,
                     label,
-                    source_name,
-                    source_sha256,
+                    source.name,
+                    source.sha256,
+                    source.content_sha256,
+                    source.size,
+                    source.modified_at,
+                    source.properties.creator,
+                    source.properties.last_modified_by,
+                    source.properties.created,
+                    source.properties.modified,
+                    source.properties.title,
+                    source.properties.keywords,
                     json.dumps(list(table.columns), ensure_ascii=False),
                 ),
             )
@@ -287,8 +315,7 @@ class SnapshotStore:
             seq=seq,
             taken_at=taken_at,
             label=label,
-            source_name=source_name,
-            source_sha256=source_sha256,
+            source=source,
             columns=table.columns,
             row_count=len(table.rows),
         )
@@ -382,6 +409,12 @@ class SnapshotStore:
             raise StorageError(f"'{self.path}' is not an EXACTLY database.")
         row = self._conn.execute("SELECT version FROM schema_version").fetchone()
         version = None if row is None else row[0]
+        if version is not None and version < SCHEMA_VERSION:
+            raise StorageError(
+                f"Database '{self.path}' has schema version {version}, but this program "
+                f"needs version {SCHEMA_VERSION}. It was created by an older, unreleased "
+                "version and cannot be upgraded; create a new database."
+            )
         if version != SCHEMA_VERSION:
             raise StorageError(
                 f"Database '{self.path}' has schema version {version}, but this program "
@@ -396,10 +429,23 @@ def _to_info(dataset: str, row: Sequence[Any]) -> SnapshotInfo:
         seq=row[0],
         taken_at=row[1],
         label=row[2],
-        source_name=row[3],
-        source_sha256=row[4],
-        columns=tuple(json.loads(row[5])),
-        row_count=row[6],
+        source=SourceInfo(
+            name=row[3],
+            sha256=row[4],
+            content_sha256=row[5],
+            size=row[6],
+            modified_at=row[7],
+            properties=DocumentProperties(
+                creator=row[8],
+                last_modified_by=row[9],
+                created=row[10],
+                modified=row[11],
+                title=row[12],
+                keywords=row[13],
+            ),
+        ),
+        columns=tuple(json.loads(row[14])),
+        row_count=row[15],
     )
 
 

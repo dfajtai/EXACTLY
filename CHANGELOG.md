@@ -20,6 +20,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - Error handling: exception hierarchy in `exactly/errors.py`; the CLI turns
   expected errors into one line on stderr with a specific exit code (2, 3, 4,
   130) and contains unexpected exceptions without a traceback.
+- Content fingerprint (`domain/fingerprint.py`): a hash of the table data,
+  independent of row order, column order and how the file was saved. Storing
+  data equal to the latest snapshot is refused (`--force` overrides).
+- Provenance per snapshot: file size and modification time, and the document
+  properties stored in the workbook (creator, last modified by, created,
+  modified, title, keywords). `exactly log --details` shows them, `log` and
+  `history` show who saved a version. `snapshot --no-author` omits names.
 - Snapshot store (SQLite, `infrastructure/storage.py`) and the commands
   `exactly snapshot`, `log`, `history`; `exactly diff 1 2` compares two stored
   snapshots. Options `--db`, `--dataset`, `--label`, `--force`. Snapshots are
@@ -46,6 +53,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
   first tests. `pytest`, `ruff` and `mypy --strict` pass on Python 3.8.
 
 ### Changed
+
+- Database schema is now version 2 (provenance columns). Version 1 databases
+  from development builds are refused with a clear message.
 
 - Language level set to **Python 3.8** because Windows 7 support is required
   (3.8 is the last Python that runs on it). Code style, tooling pins and

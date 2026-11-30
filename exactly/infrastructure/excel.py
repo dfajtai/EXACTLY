@@ -12,6 +12,7 @@ in Excel can still be read as long as the operating system allows reading it.
 
 from __future__ import annotations
 
+import datetime
 import io
 import logging
 from pathlib import Path
@@ -22,7 +23,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.workbook.workbook import Workbook
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 
-from exactly.domain.models import CellValue, Table
+from exactly.domain.models import CellValue, DocumentProperties, Table
 from exactly.domain.normalize import normalize_cell
 from exactly.errors import InputError
 
@@ -50,6 +51,27 @@ def read_table(
 ) -> Table:
     """Read one worksheet as a table of normalized values.
 
+    See :func:`read_workbook` for the rules and the errors.
+
+    Args:
+        path: The workbook, ``.xlsx`` or ``.xlsm``.
+        sheet: Worksheet name. Defaults to the first worksheet.
+        header_row: 1-based row number of the header. Defaults to the first
+            row that contains anything.
+
+    Returns:
+        The table with normalized cell values.
+    """
+    return read_workbook(path, sheet, header_row)[0]
+
+
+def read_workbook(
+    path: Path,
+    sheet: str | None = None,
+    header_row: int | None = None,
+) -> tuple[Table, DocumentProperties]:
+    """Read one worksheet and the workbook's document properties.
+
     The header row gives the column names. Completely empty rows are skipped.
     Short rows are padded with ``None``; cells to the right of the last
     header column are ignored with a warning.
@@ -61,7 +83,8 @@ def read_table(
             row that contains anything.
 
     Returns:
-        The table with normalized cell values.
+        The table with normalized cell values, and the properties stored in
+        the file (author, dates, title, keywords), which may all be blank.
 
     Raises:
         InputError: If the file is missing, unsupported, unreadable or
@@ -76,6 +99,7 @@ def read_table(
     try:
         worksheet = _select_worksheet(workbook, sheet)
         table = _read_worksheet(worksheet, header_row)
+        properties = _read_properties(workbook)
     finally:
         workbook.close()
 
@@ -86,7 +110,7 @@ def read_table(
         worksheet.title,
         path,
     )
-    return table
+    return table, properties
 
 
 def _read_file(path: Path) -> bytes:
@@ -231,3 +255,29 @@ def _build_columns(cells: list[CellValue], row_number: int, sheet_title: str) ->
             f"Duplicate column names in sheet '{sheet_title}', row {row_number}: {listed}."
         )
     return tuple(names)
+
+
+def _read_properties(workbook: Workbook) -> DocumentProperties:
+    """Collect the descriptive properties stored in the workbook."""
+    props = workbook.properties
+    return DocumentProperties(
+        creator=_property_text(props.creator),
+        last_modified_by=_property_text(props.lastModifiedBy),
+        created=_property_time(props.created),
+        modified=_property_time(props.modified),
+        title=_property_text(props.title),
+        keywords=_property_text(props.keywords),
+    )
+
+
+def _property_text(value: object) -> str | None:
+    """Normalize a text property; blank becomes ``None``."""
+    cleaned = normalize_cell(value)
+    return None if cleaned is None else str(cleaned)
+
+
+def _property_time(value: datetime.datetime | None) -> str | None:
+    """Format a property timestamp as UTC text (the file stores UTC)."""
+    if value is None:
+        return None
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ")

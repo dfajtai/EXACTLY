@@ -23,5 +23,5 @@ def run(args: argparse.Namespace) -> int:
         InputError: If the database or the dataset does not exist.
         StorageError: If the database cannot be read.
     """
-    sys.stdout.write(format_log(snapshot_log(args.db, args.dataset)))
+    sys.stdout.write(format_log(snapshot_log(args.db, args.dataset), details=args.details))
     return EXIT_OK

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime, timezone
 from pathlib import Path
 
 from exactly.errors import InputError
@@ -30,3 +31,24 @@ def sha256_of(path: Path) -> str:
     except OSError as exc:
         raise InputError(f"Cannot read '{path}': {exc.strerror or exc}.") from exc
     return digest.hexdigest()
+
+
+def file_facts(path: Path) -> tuple[int, str]:
+    """Return the size and modification time of a file as the OS reports them.
+
+    Args:
+        path: The file to inspect.
+
+    Returns:
+        Size in bytes and the modification time as UTC
+        ``YYYY-MM-DDTHH:MM:SSZ``.
+
+    Raises:
+        InputError: If the file cannot be inspected.
+    """
+    try:
+        stat = path.stat()
+    except OSError as exc:
+        raise InputError(f"Cannot read '{path}': {exc.strerror or exc}.") from exc
+    modified = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)
+    return stat.st_size, modified.strftime("%Y-%m-%dT%H:%M:%SZ")

@@ -31,6 +31,7 @@ def run(args: argparse.Namespace) -> int:
         dataset=args.dataset,
         label=args.label,
         force=args.force,
+        include_author=not args.no_author,
     )
     sys.stdout.write(
         f"Stored snapshot #{info.seq} of dataset '{info.dataset}' "

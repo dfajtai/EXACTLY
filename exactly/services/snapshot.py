@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 from exactly.domain.differ import check_key_columns, index_rows, key_positions
-from exactly.domain.models import DatasetLog, SnapshotInfo, Table
+from exactly.domain.fingerprint import content_hash
+from exactly.domain.models import DatasetLog, SnapshotInfo, SourceInfo, Table
 from exactly.errors import InputError
-from exactly.infrastructure.excel import read_table
-from exactly.infrastructure.files import sha256_of
+from exactly.infrastructure.excel import read_workbook
+from exactly.infrastructure.files import file_facts, sha256_of
 from exactly.infrastructure.storage import SnapshotStore
 
 logger = logging.getLogger(__name__)
@@ -26,6 +28,7 @@ def take_snapshot(
     dataset: str | None = None,
     label: str | None = None,
     force: bool = False,
+    include_author: bool = True,
     now: datetime | None = None,
 ) -> SnapshotInfo:
     """Read a workbook and store it as the next snapshot of a dataset.
@@ -42,7 +45,9 @@ def take_snapshot(
         header_row: 1-based header row. Defaults to the first non-empty row.
         dataset: Dataset name. Defaults to the file name without extension.
         label: Free text stored with the snapshot.
-        force: Store even if the file is identical to the latest snapshot.
+        force: Store even if the data equals the latest snapshot.
+        include_author: Keep the author names stored in the file (creator and
+            last modified by). Pass ``False`` to leave them out.
         now: Time to record. Defaults to the current UTC time.
 
     Returns:
@@ -50,16 +55,26 @@ def take_snapshot(
 
     Raises:
         InputError: For unusable files or keys, a key that differs from the
-            dataset's, a missing key for a new dataset, or an identical file
-            without ``force``.
+            dataset's, a missing key for a new dataset, or data that equals
+            the latest snapshot without ``force``.
         StorageError: If the database cannot be used.
     """
     keys = tuple(key_columns)
     if not keys and not db_path.is_file():
         raise InputError("--key is required when a new dataset is created.")
 
-    table = read_table(file_path, sheet=sheet, header_row=header_row)
-    digest = sha256_of(file_path)
+    table, properties = read_workbook(file_path, sheet=sheet, header_row=header_row)
+    if not include_author:
+        properties = replace(properties, creator=None, last_modified_by=None)
+    size, modified_at = file_facts(file_path)
+    source = SourceInfo(
+        name=file_path.name,
+        sha256=sha256_of(file_path),
+        content_sha256=content_hash(table),
+        size=size,
+        modified_at=modified_at,
+        properties=properties,
+    )
     name = dataset or file_path.stem
     if keys:
         _check_keys(table, keys)
@@ -81,8 +96,7 @@ def take_snapshot(
             key_columns=keys,
             table=table,
             key_indexes=key_indexes,
-            source_name=file_path.name,
-            source_sha256=digest,
+            source=source,
             label=label,
             taken_at=taken_at,
             force=force,

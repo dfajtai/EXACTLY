@@ -17,6 +17,7 @@ from exactly.domain.models import (
     HistoryEntry,
     Key,
     RowHistory,
+    SnapshotInfo,
 )
 
 EMPTY = "<empty>"
@@ -116,11 +117,13 @@ def _group_by_key(changes: list[Change]) -> list[tuple[Key, list[Change]]]:
     return list(groups.items())
 
 
-def format_log(logs: Sequence[DatasetLog]) -> str:
+def format_log(logs: Sequence[DatasetLog], details: bool = False) -> str:
     """Render datasets and their snapshots as a table per dataset.
 
     Args:
         logs: Datasets to show.
+        details: Also list size, hashes and document properties of every
+            snapshot.
 
     Returns:
         The listing, ending with a newline.
@@ -137,21 +140,52 @@ def format_log(logs: Sequence[DatasetLog]) -> str:
                 s.taken_at,
                 str(s.row_count),
                 s.label or "-",
-                s.source_name,
+                s.source.name,
+                s.source.properties.last_modified_by or "-",
             )
             for s in log.snapshots
         ]
-        titles = ("Snap", "Taken (UTC)", "Rows", "Label", "File")
-        widths = [max(len(titles[i]), *(len(r[i]) for r in rows)) for i in range(5)]
+        titles = ("Snap", "Taken (UTC)", "Rows", "Label", "File", "Saved by")
+        count = len(titles)
+        widths = [max(len(titles[i]), *(len(r[i]) for r in rows)) for i in range(count)]
         lines = [header]
         for cells in [titles, *rows]:
             padded = [
                 cells[i].rjust(widths[i]) if i in (0, 2) else cells[i].ljust(widths[i])
-                for i in range(5)
+                for i in range(count)
             ]
             lines.append("  " + "  ".join(padded).rstrip())
+        if details:
+            for snapshot in log.snapshots:
+                lines += ["", *_describe_snapshot(snapshot)]
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks) + "\n"
+
+
+def _describe_snapshot(snapshot: SnapshotInfo) -> list[str]:
+    """Detail lines for one snapshot. Blank properties are left out."""
+    source = snapshot.source
+    props = source.properties
+    lines = [
+        f"  #{snapshot.seq} details",
+        f"    File:        {source.name}, {source.size} bytes, modified {source.modified_at}",
+        f"    File SHA-256:    {source.sha256}",
+        f"    Content SHA-256: {source.content_sha256}",
+    ]
+    optional = (
+        ("Created by", _by_and_when(props.creator, props.created)),
+        ("Saved by", _by_and_when(props.last_modified_by, props.modified)),
+        ("Title", props.title),
+        ("Keywords", props.keywords),
+    )
+    lines += [f"    {name + ':':<12} {value}" for name, value in optional if value]
+    return lines
+
+
+def _by_and_when(person: str | None, when: str | None) -> str | None:
+    """Combine a person and a time, either of which may be missing."""
+    parts = [part for part in (person, when) if part]
+    return ", ".join(parts) if parts else None
 
 
 def format_history(history: RowHistory) -> str:
@@ -168,7 +202,14 @@ def format_history(history: RowHistory) -> str:
     for entry in history.entries:
         snapshot = entry.snapshot
         label = snapshot.label or "-"
-        lines += ["", f"#{snapshot.seq}  {snapshot.taken_at}  {label}  {snapshot.source_name}"]
+        saved = _by_and_when(
+            snapshot.source.properties.last_modified_by, snapshot.source.properties.modified
+        )
+        suffix = f"  (saved by {saved})" if saved else ""
+        lines += [
+            "",
+            f"#{snapshot.seq}  {snapshot.taken_at}  {label}  {snapshot.source.name}{suffix}",
+        ]
         lines += [f"    {text}" for text in _describe_entry(entry, history.key_columns)]
     return "\n".join(lines) + "\n"
 

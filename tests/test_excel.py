@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import re
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from openpyxl import Workbook
 from openpyxl.utils.datetime import CALENDAR_MAC_1904
 
 from exactly.errors import InputError
-from exactly.infrastructure.excel import read_table
+from exactly.infrastructure.excel import read_table, read_workbook
 
 
 def make_workbook(
@@ -249,3 +250,44 @@ def test_password_protected_file_is_recognized(tmp_path: Path) -> None:
 
     with pytest.raises(InputError, match="password protected"):
         read_table(path)
+
+
+# --- document properties ------------------------------------------------
+
+
+def test_document_properties_are_read(tmp_path: Path) -> None:
+    path = tmp_path / "p.xlsx"
+    workbook = Workbook()
+    workbook.active.append(["id"])
+    workbook.properties.creator = "Anna"
+    workbook.properties.lastModifiedBy = "Béla"
+    workbook.properties.title = "  Sales  "
+    workbook.properties.keywords = "q1;draft"
+    workbook.properties.created = datetime.datetime(2024, 1, 2, 3, 4, 5)
+    workbook.save(path)
+
+    _, props = read_workbook(path)
+
+    assert props.creator == "Anna"
+    assert props.last_modified_by == "Béla"
+    assert props.title == "Sales"
+    assert props.keywords == "q1;draft"
+    assert props.created == "2024-01-02T03:04:05Z"
+    # openpyxl stamps the save time itself; Excel files carry their own.
+    assert props.modified is not None
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", props.modified)
+
+
+def test_blank_properties_are_none(tmp_path: Path) -> None:
+    path = tmp_path / "p.xlsx"
+    workbook = Workbook()
+    workbook.active.append(["id"])
+    workbook.properties.creator = "   "
+    workbook.properties.lastModifiedBy = None
+    workbook.save(path)
+
+    _, props = read_workbook(path)
+
+    assert props.creator is None
+    assert props.last_modified_by is None
+    assert props.title is None

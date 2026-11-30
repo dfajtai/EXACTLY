@@ -103,6 +103,56 @@ class DiffResult:
 
 
 @dataclass(frozen=True)
+class DocumentProperties:
+    """Descriptive properties stored inside the workbook file.
+
+    These are what Windows Explorer shows as author, tags and dates. They are
+    informational only: the user can edit them and they may be blank, so they
+    are never proof of who changed what. Times are UTC by convention.
+
+    Attributes:
+        creator: Author who created the file.
+        last_modified_by: Person who saved it last.
+        created: Creation time, ``YYYY-MM-DDTHH:MM:SSZ``.
+        modified: Time of the last save, same format.
+        title: Document title.
+        keywords: The "tags" field.
+    """
+
+    creator: str | None = None
+    last_modified_by: str | None = None
+    created: str | None = None
+    modified: str | None = None
+    title: str | None = None
+    keywords: str | None = None
+
+
+@dataclass(frozen=True)
+class SourceInfo:
+    """Where a snapshot came from, and how to recognize the same data again.
+
+    Attributes:
+        name: File name, without folder.
+        sha256: SHA-256 of the file bytes. Changes whenever the file is saved
+            again, even without edits.
+        content_sha256: SHA-256 of the table content, see
+            ``domain.fingerprint``. Equal for tables with the same data
+            regardless of row order, column order or how the file was saved.
+        size: File size in bytes.
+        modified_at: File system modification time, UTC, as reported by the
+            operating system when the snapshot was taken.
+        properties: Properties stored inside the workbook.
+    """
+
+    name: str
+    sha256: str
+    content_sha256: str
+    size: int
+    modified_at: str
+    properties: DocumentProperties = DocumentProperties()
+
+
+@dataclass(frozen=True)
 class SnapshotInfo:
     """Metadata of one stored snapshot.
 
@@ -111,8 +161,7 @@ class SnapshotInfo:
         seq: Number of the snapshot within its dataset, starting at 1.
         taken_at: UTC time of storing, ISO 8601 (``2024-05-01T13:30:00Z``).
         label: Free text given by the user, if any.
-        source_name: File name (without folder) the data came from.
-        source_sha256: SHA-256 of the source file, as hex.
+        source: The file the data came from.
         columns: Column names in file order.
         row_count: Number of stored data rows.
     """
@@ -121,8 +170,7 @@ class SnapshotInfo:
     seq: int
     taken_at: str
     label: str | None
-    source_name: str
-    source_sha256: str
+    source: SourceInfo
     columns: tuple[str, ...]
     row_count: int
 

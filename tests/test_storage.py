@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from exactly.domain.models import Table
+from exactly.domain.models import DocumentProperties, SourceInfo, Table
 from exactly.errors import InputError, StorageError
 from exactly.infrastructure.storage import SCHEMA_VERSION, SnapshotStore, decode, encode
 
@@ -15,6 +15,24 @@ TABLE = Table(
 )
 
 
+def source(sha: str = "aaa", content: str | None = None) -> SourceInfo:
+    return SourceInfo(
+        name="sales.xlsx",
+        sha256=sha,
+        content_sha256=content or sha,
+        size=1234,
+        modified_at="2024-05-01T09:00:00Z",
+        properties=DocumentProperties(
+            creator="Anna",
+            last_modified_by="Béla",
+            created="2024-01-01T08:00:00Z",
+            modified="2024-05-01T08:59:00Z",
+            title="Sales",
+            keywords="q1;draft",
+        ),
+    )
+
+
 def add(
     store: SnapshotStore,
     table: Table = TABLE,
@@ -22,6 +40,7 @@ def add(
     sha: str = "aaa",
     force: bool = False,
     keys: tuple[str, ...] = ("id",),
+    content: str | None = None,
 ) -> int:
     indexes = [table.columns.index(k) for k in keys]
     info = store.add_snapshot(
@@ -29,8 +48,7 @@ def add(
         key_columns=keys,
         table=table,
         key_indexes=indexes,
-        source_name="sales.xlsx",
-        source_sha256=sha,
+        source=source(sha, content),
         label="Q1",
         taken_at="2024-05-01T10:00:00Z",
         force=force,
@@ -205,3 +223,45 @@ def test_sqlite_errors_become_storage_errors(tmp_path: Path) -> None:
 
     with pytest.raises(StorageError, match="Database error"):
         store.dataset_names()
+
+
+def test_source_details_are_stored_and_returned(tmp_path: Path) -> None:
+    with SnapshotStore(tmp_path / "x.db", create=True) as store:
+        add(store)
+        info = store.list_snapshots("sales")[0]
+
+    assert info.source == source()
+    assert info.source.properties.keywords == "q1;draft"
+
+
+def test_missing_properties_are_stored_as_blank(tmp_path: Path) -> None:
+    bare = SourceInfo("a.xlsx", "h", "c", 1, "2024-01-01T00:00:00Z")
+    with SnapshotStore(tmp_path / "x.db", create=True) as store:
+        store.add_snapshot("d", ("id",), TABLE, [0], bare, None, "2024-05-01T10:00:00Z")
+        info = store.list_snapshots("d")[0]
+
+    assert info.source.properties == DocumentProperties()
+    assert info.label is None
+
+
+def test_same_data_in_a_differently_saved_file_is_refused(tmp_path: Path) -> None:
+    with SnapshotStore(tmp_path / "x.db", create=True) as store:
+        add(store, sha="file-1", content="data")
+
+        with pytest.raises(InputError, match=r"has the same data as snapshot #1"):
+            add(store, sha="file-2", content="data")
+
+        assert add(store, sha="file-3", content="other") == 2
+
+
+def test_older_schema_version_gets_a_clear_message(tmp_path: Path) -> None:
+    path = tmp_path / "x.db"
+    with SnapshotStore(path, create=True):
+        pass
+    connection = sqlite3.connect(path)
+    connection.execute("UPDATE schema_version SET version = 1")
+    connection.commit()
+    connection.close()
+
+    with pytest.raises(StorageError, match="older, unreleased version"):
+        SnapshotStore(path)
