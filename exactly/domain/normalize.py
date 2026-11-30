@@ -57,6 +57,22 @@ def normalize_cell(value: object) -> CellValue:
     return _normalize_text(str(value))
 
 
+def normalize_name(name: object) -> str:
+    """Canonical form of a column name: NFC, whitespace runs become one space.
+
+    Excel headers often contain line breaks inside a name. Header names and
+    ``--key`` names both go through this function, so a key can be typed on one
+    line.
+
+    Args:
+        name: Raw header cell or user-supplied name.
+
+    Returns:
+        The cleaned name (possibly empty).
+    """
+    return " ".join(unicodedata.normalize("NFC", str(name)).split())
+
+
 def _normalize_text(text: str) -> str | None:
     """Strip, NFC-normalize and turn blank text into ``None``."""
     cleaned = unicodedata.normalize("NFC", text).strip()

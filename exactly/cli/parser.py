@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from exactly import __version__
+from exactly.domain.normalize import normalize_name
 
 DEFAULT_DB = Path("exactly.db")
 
@@ -90,6 +91,7 @@ def _add_key_option(parser: argparse.ArgumentParser, help_text: str) -> None:
     parser.add_argument(
         "--key",
         action="append",
+        type=normalize_name,
         metavar="COLUMN",
         help=help_text,
     )

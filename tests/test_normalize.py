@@ -2,7 +2,7 @@ import datetime
 
 import pytest
 
-from exactly.domain.normalize import normalize_cell
+from exactly.domain.normalize import normalize_cell, normalize_name
 
 
 @pytest.mark.parametrize(
@@ -63,3 +63,8 @@ def test_aware_midnight_keeps_its_offset() -> None:
     moment = datetime.datetime(2024, 5, 1, tzinfo=datetime.timezone.utc)
 
     assert normalize_cell(moment) == "2024-05-01T00:00:00+00:00"
+
+
+def test_normalize_name_collapses_line_breaks_and_spaces() -> None:
+    assert normalize_name("Béren kívüli \njuttatás  típusa") == "Béren kívüli juttatás típusa"
+    assert normalize_name(2024) == "2024"

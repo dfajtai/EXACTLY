@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import logging
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -291,3 +292,13 @@ def test_blank_properties_are_none(tmp_path: Path) -> None:
     assert props.creator is None
     assert props.last_modified_by is None
     assert props.title is None
+
+
+def test_header_line_breaks_become_spaces(
+    make_workbook: Callable[..., Path], tmp_path: Path
+) -> None:
+    path = make_workbook(
+        tmp_path / "h.xlsx", [["Név", "Születési \ndátum"], ["Anna", "2000-01-01"]]
+    )
+
+    assert read_table(path).columns == ("Név", "Születési dátum")

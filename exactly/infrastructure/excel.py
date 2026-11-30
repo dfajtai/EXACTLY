@@ -24,7 +24,7 @@ from openpyxl.workbook.workbook import Workbook
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 
 from exactly.domain.models import CellValue, DocumentProperties, Table
-from exactly.domain.normalize import normalize_cell
+from exactly.domain.normalize import normalize_cell, normalize_name
 from exactly.errors import InputError
 
 logger = logging.getLogger(__name__)
@@ -246,7 +246,7 @@ def _build_columns(cells: list[CellValue], row_number: int, sheet_title: str) ->
                 "is empty. Every column in the header needs a name; merged header cells "
                 "are not supported."
             )
-        names.append(str(cell))
+        names.append(normalize_name(cell))
 
     duplicates = sorted({name for name in names if names.count(name) > 1})
     if duplicates:
