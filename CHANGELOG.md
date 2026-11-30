@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-30
+
 ### Added
 
 - Project restart in Python (3.8, see below) with planning documents:
@@ -51,6 +53,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - `types-openpyxl` in `requirements-dev.txt` for type checking.
 - Package skeleton `exactly/` with `python -m exactly --version`, and the
   first tests. `pytest`, `ruff` and `mypy --strict` pass on Python 3.8.
+- Windows helper scripts in `scripts/windows/` (`install.bat`, `run.bat`, `build.bat`).
+- `VERSION` file; the release is tagged `v0.1.0`.
 
 ### Changed
 
