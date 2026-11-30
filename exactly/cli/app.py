@@ -11,9 +11,10 @@ import argparse
 import logging
 import platform
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from exactly import __version__
+from exactly.cli.commands import diff as diff_command
 from exactly.cli.exit_codes import (
     EXIT_INTERNAL,
     EXIT_INTERRUPTED,
@@ -28,6 +29,11 @@ logger = logging.getLogger(__name__)
 
 PROGRAM = "exactly"
 
+# Subcommand name -> function taking the parsed arguments, returning an exit code.
+COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "diff": diff_command.run,
+}
+
 
 def dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     """Run the selected command.
@@ -39,9 +45,10 @@ def dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     Returns:
         Process exit code.
     """
-    # No subcommands exist yet: behave like a missing command.
-    parser.print_help()
-    return EXIT_USAGE
+    if args.command is None:
+        parser.print_help()
+        return EXIT_USAGE
+    return COMMANDS[args.command](args)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -54,6 +61,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         Process exit code. ``--help`` and ``--version`` exit through
         ``SystemExit`` as usual for ``argparse``.
     """
+    _tolerate_unencodable_output()
     parser = build_parser()
     args = parser.parse_args(argv)
     verbosity: int = args.verbose
@@ -88,3 +96,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _report(message: str) -> None:
     """Print a one-line error message to stderr."""
     print(f"{PROGRAM}: error: {message}", file=sys.stderr)
+
+
+def _tolerate_unencodable_output() -> None:
+    """Make stdout and stderr replace characters the console cannot show.
+
+    On Windows, redirected output often uses a legacy code page. Without this
+    a Hungarian letter could crash a report that is otherwise fine.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")

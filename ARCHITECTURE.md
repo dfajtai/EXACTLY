@@ -79,21 +79,22 @@ exactly/
         parser.py       argparse definition, no behavior                 (done)
         app.py          main(): logging, dispatch, error handling        (done)
         exit_codes.py   exit code constants, exception -> code           (done)
-        commands/       one module per subcommand (snapshot, diff, ...)  (M2+)
+        commands/       one module per subcommand: diff (done); snapshot,
+                        log, history (M3)
 
-    services/           APPLICATION: use cases, orchestrates the layers  (M2+)
-        snapshot.py     file -> Table -> stored snapshot
-        compare.py      two sources -> list[Change]
+    services/           APPLICATION: use cases, orchestrates the layers
+        compare.py      two files -> DiffResult                          (done)
+        snapshot.py     file -> Table -> stored snapshot                 (M3)
 
     domain/             DOMAIN: pure data and logic, no I/O
         models.py       Table, Change, ChangeKind, CellValue             (done)
-        differ.py       two tables -> list[Change]                       (M2)
+        differ.py       two tables -> DiffResult                         (done)
         normalize.py    cell value normalization                         (done)
 
     infrastructure/     I/O adapters, one technology each                (M1+)
         excel.py        xlsx -> Table (only place importing openpyxl)  (done)
         storage.py      SQLite (only place importing sqlite3)
-        reporting.py    list[Change] -> text / HTML string
+        reporting.py    DiffResult -> text (done) / HTML (M4)
 tests/
     data/               small synthetic .xlsx fixtures
     test_*.py
@@ -204,13 +205,24 @@ class Change:
 
 ## 7. Diff algorithm
 
-Key-based, `O(n + m)`:
+Key-based, `O(n + m)`, implemented in `domain/differ.py`:
 
-1. Index both snapshots as `dict[key, row]`.
-2. `ADDED` = keys only in new; `REMOVED` = keys only in old.
-3. For keys in both, compare the shared columns cell by cell; emit one
-   `MODIFIED` change per differing cell.
-4. Output ordered by the key order of the newer snapshot, then removed rows.
+1. Index both tables as `dict[key, row]`. Key columns must exist in both.
+   A key is the tuple of the key columns' values, compared exactly: `1` and
+   `"1"` are different keys.
+2. Rows with a blank key cell, and rows whose key occurs more than once on
+   either side, are **excluded from both sides** and listed in
+   `DiffResult.key_problems`. They are never merged or guessed, and they
+   never show up as false added/removed rows.
+3. `ADDED` = keys only in new; `REMOVED` = keys only in old.
+4. For keys in both, compare the shared columns cell by cell; emit one
+   `MODIFIED` change per differing cell. Columns present on one side only
+   are schema changes (`added_columns`, `removed_columns`), not cell changes.
+5. Cell equality: `None` equals only `None`; booleans only booleans; numbers
+   within a relative tolerance of 1e-9 or an absolute one of 1e-12 (so
+   `0.1 + 0.2` equals `0.3`); everything else exactly.
+6. Output order: rows of the newer table (added and modified) in file order,
+   then removed rows in the order of the older table.
 
 Not in the MVP: detecting that a key itself was renamed (it appears as one
 `REMOVED` plus one `ADDED`) and detecting moved rows (order is ignored on
@@ -263,17 +275,24 @@ Decisions:
 ## 9. Command line
 
 ```text
-exactly snapshot FILE --key COL[,COL...] [--sheet NAME] [--dataset NAME]
+exactly snapshot FILE --key COL [--key COL ...] [--sheet NAME] [--dataset NAME]
                       [--label TEXT] [--header-row N] [--db PATH] [--force]
 exactly log           [--dataset NAME] [--db PATH]
 exactly diff A B      A, B = snapshot numbers  -> uses the database
-exactly diff A.xlsx B.xlsx --key COL ...        -> no database
-                      [--format text|html] [--output PATH]
+exactly diff A.xlsx B.xlsx --key COL ...        -> no database  (implemented)
+                      [--sheet NAME] [--header-row N] [--output PATH]
+                      [--exit-code] [--format text|html  (html: M4)]
 exactly history KEY   [--dataset NAME] [--db PATH]   # all changes of one row
 ```
 
+- `--key` is repeated for a composite key (`--key A --key B`), so column
+  names may contain commas.
 - Dataset name defaults to the file stem.
-- Global options: `--version`, `-v` / `-vv`, `--log-file PATH`.
+- Global options: `--version`, `-v` / `-vv`, `--log-file PATH`. `-v` and
+  `--log-file` work before and after the command name.
+- Reports go to stdout, or to a UTF-8 file with `--output`. Console output
+  never crashes on characters the console code page cannot show; they are
+  replaced.
 - Exit codes: `0` ok, `1` changes found (only for `diff --exit-code`),
   `2` usage or input error, `3` database error, `4` unexpected error,
   `130` interrupted. Errors go to stderr as one clear line; see 5.1.
@@ -364,7 +383,7 @@ version is irrelevant. What matters is the file.
 | --- | --- | --- |
 | M0 | Skeleton + Windows 7 proof | Package, tests and lint run; `exactly --version` works; a Nuitka `--onefile` build made with Python 3.8 starts on a Windows 7 machine. |
 | M1 | Reader | A fixture workbook becomes a normalized `Table`; edge cases covered (dates, empty cells, duplicate keys). |
-| M2 | Differ + text report | `exactly diff old.xlsx new.xlsx --key ID` prints added, removed, modified. This is the first demo. |
+| M2 | Differ + text report | `exactly diff old.xlsx new.xlsx --key ID` prints added, removed, modified. This is the first demo. **Done.** |
 | M3 | Store | `snapshot`, `log`, `diff 1 2`, `history` work against SQLite. |
 | M4 | HTML report | Self-contained HTML file, highlights changed cells. |
 | M5 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine. |

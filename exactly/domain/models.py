@@ -37,7 +37,7 @@ class Change:
     """One difference between two snapshots.
 
     ``MODIFIED`` produces one ``Change`` per differing cell. ``ADDED`` and
-    ``REMOVED`` produce one ``Change`` per row with no column set.
+    ``REMOVED`` produce one ``Change`` per row.
 
     Attributes:
         kind: Added, removed or modified.
@@ -45,6 +45,8 @@ class Change:
         column: Column of the changed cell, only for ``MODIFIED``.
         old: Previous value, only for ``MODIFIED``.
         new: New value, only for ``MODIFIED``.
+        row: The whole row as ``(column, value)`` pairs, only for ``ADDED``
+            and ``REMOVED``.
     """
 
     kind: ChangeKind
@@ -52,3 +54,49 @@ class Change:
     column: str | None = None
     old: CellValue = None
     new: CellValue = None
+    row: tuple[tuple[str, CellValue], ...] = ()
+
+
+@dataclass(frozen=True)
+class KeyProblem:
+    """A row that could not take part in the comparison.
+
+    Attributes:
+        side: ``"old"`` or ``"new"``.
+        row_number: 1-based position among the data rows (header excluded,
+            empty rows already removed), not the Excel row number.
+        key: The key values of the row. Contains ``None`` for an empty key.
+        reason: ``"empty"`` if a key cell is blank, ``"duplicate"`` if the
+            key occurs more than once on that side.
+    """
+
+    side: str
+    row_number: int
+    key: Key
+    reason: str
+
+
+@dataclass(frozen=True)
+class DiffResult:
+    """Everything that differs between two tables.
+
+    Attributes:
+        key_columns: Names of the key columns used to match rows.
+        changes: Added, removed and modified items, in report order.
+        added_columns: Columns present only in the new table.
+        removed_columns: Columns present only in the old table.
+        key_problems: Rows excluded from the comparison, see ``KeyProblem``.
+        unchanged_rows: Number of matched rows with identical values.
+    """
+
+    key_columns: tuple[str, ...]
+    changes: tuple[Change, ...]
+    added_columns: tuple[str, ...]
+    removed_columns: tuple[str, ...]
+    key_problems: tuple[KeyProblem, ...]
+    unchanged_rows: int
+
+    @property
+    def has_differences(self) -> bool:
+        """Whether anything differs, including columns added or removed."""
+        return bool(self.changes or self.added_columns or self.removed_columns)

@@ -20,6 +20,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - Error handling: exception hierarchy in `exactly/errors.py`; the CLI turns
   expected errors into one line on stderr with a specific exit code (2, 3, 4,
   130) and contains unexpected exceptions without a traceback.
+- `exactly diff OLD NEW --key COLUMN`: compares two Excel files and prints a
+  text report (added, removed, modified rows, column changes, rows excluded
+  for empty or duplicate keys). Options `--sheet`, `--header-row`,
+  `--output`, `--exit-code`. Core in `domain/differ.py`, report in
+  `infrastructure/reporting.py`, workflow in `services/compare.py`.
+- `-v` and `--log-file` accepted after the command name as well.
+- Console output replaces characters the console cannot encode instead of
+  crashing.
 - Excel reader `infrastructure/excel.py`: reads one worksheet of an
   `.xlsx` / `.xlsm` file into a `Table`. Sheet and header-row selection,
   empty-row skipping, header validation (blank and duplicate names), clear

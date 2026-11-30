@@ -56,7 +56,8 @@ exactly diff old.xlsx new.xlsx --sheet Data --key OrderId   # no database needed
 exactly history 10042
 ```
 
-Commands are final only once the matching milestone is done.
+Only `diff` between two files exists so far; the other commands arrive with
+milestone M3. Repeat `--key` for a composite key.
 
 ## Development setup
 
