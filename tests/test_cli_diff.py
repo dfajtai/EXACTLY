@@ -115,13 +115,12 @@ def test_verbose_flag_works_after_the_command(
     assert "INFO: Compared" in capsys.readouterr().err
 
 
-def test_missing_key_option_is_a_usage_error(
+def test_comparing_files_without_key_is_a_clean_error(
     versions: tuple[Path, Path], capsys: pytest.CaptureFixture
 ) -> None:
     old, new = versions
 
-    with pytest.raises(SystemExit) as excinfo:
-        main(["diff", str(old), str(new)])
+    code = main(["diff", str(old), str(new)])
 
-    assert excinfo.value.code == 2
-    assert "--key" in capsys.readouterr().err
+    assert code == EXIT_USAGE
+    assert "needs at least one --key" in capsys.readouterr().err

@@ -1,4 +1,4 @@
-"""The ``diff`` command: compare two Excel files."""
+"""The ``diff`` command: compare two Excel files or two stored snapshots."""
 
 from __future__ import annotations
 
@@ -8,15 +8,19 @@ import sys
 from pathlib import Path
 
 from exactly.cli.exit_codes import EXIT_CHANGES, EXIT_OK
+from exactly.domain.models import DiffResult
 from exactly.errors import InputError
 from exactly.infrastructure.reporting import format_text
-from exactly.services.compare import compare_files
+from exactly.services.compare import compare_files, compare_snapshots
 
 logger = logging.getLogger(__name__)
 
 
 def run(args: argparse.Namespace) -> int:
-    """Compare two workbooks and print or save the report.
+    """Compare two workbooks, or two snapshots, and print or save the report.
+
+    Two plain numbers (``exactly diff 1 2``) select snapshots from the
+    database. Anything else is treated as two Excel files.
 
     Args:
         args: Parsed ``diff`` arguments.
@@ -26,21 +30,60 @@ def run(args: argparse.Namespace) -> int:
         otherwise ``EXIT_OK``.
 
     Raises:
-        InputError: For unusable input files or an unwritable output file.
+        InputError: For unusable input, a mix of numbers and files, options
+            that do not fit the chosen mode, or an unwritable output file.
+        StorageError: If snapshots are requested and the database fails.
     """
-    result = compare_files(
-        args.old,
-        args.new,
-        args.key,
-        sheet=args.sheet,
-        header_row=args.header_row,
-    )
-    report = format_text(result, args.old.name, args.new.name)
-    _emit(report, args.output)
+    first_is_number = _is_snapshot_number(args.old)
+    second_is_number = _is_snapshot_number(args.new)
+    if first_is_number != second_is_number:
+        raise InputError("Give either two snapshot numbers or two Excel files, not a mix.")
+
+    if first_is_number:
+        result, old_label, new_label = _compare_snapshots(args)
+    else:
+        result, old_label, new_label = _compare_files(args)
+
+    _emit(format_text(result, old_label, new_label), args.output)
 
     if args.exit_code and result.has_differences:
         return EXIT_CHANGES
     return EXIT_OK
+
+
+def _compare_files(args: argparse.Namespace) -> tuple[DiffResult, str, str]:
+    """Compare two files; ``--key`` is required."""
+    if not args.key:
+        raise InputError("Comparing two files needs at least one --key COLUMN.")
+    old, new = Path(args.old), Path(args.new)
+    result = compare_files(old, new, args.key, sheet=args.sheet, header_row=args.header_row)
+    return result, old.name, new.name
+
+
+def _compare_snapshots(args: argparse.Namespace) -> tuple[DiffResult, str, str]:
+    """Compare two stored snapshots; the key comes from the dataset."""
+    ignored = [
+        option
+        for option, value in (
+            ("--key", args.key),
+            ("--sheet", args.sheet),
+            ("--header-row", args.header_row),
+        )
+        if value
+    ]
+    if ignored:
+        raise InputError(
+            f"{', '.join(ignored)} cannot be used with snapshot numbers; "
+            "the key and layout are stored with the dataset."
+        )
+    first, second = int(args.old), int(args.new)
+    dataset, result = compare_snapshots(args.db, args.dataset, first, second)
+    return result, f"{dataset} #{first}", f"{dataset} #{second}"
+
+
+def _is_snapshot_number(text: str) -> bool:
+    """Whether an argument is a plain snapshot number such as ``3``."""
+    return text.isascii() and text.isdigit()
 
 
 def _emit(report: str, output: Path | None) -> None:

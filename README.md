@@ -46,18 +46,25 @@ Python is needed only on the machine that builds the executable. A
 Windows 7 target only runs the finished `exactly.exe`; it needs Service Pack 1
 and, most likely, the Universal C Runtime update (KB2999226).
 
-## Planned usage
+## Usage
 
 ```text
-exactly snapshot sales.xlsx --sheet Data --key OrderId --label "2024 Q1"
-exactly log
-exactly diff 1 2
-exactly diff old.xlsx new.xlsx --sheet Data --key OrderId   # no database needed
-exactly history 10042
+exactly snapshot sales.xlsx --key OrderId --label "2024 Q1"   # store a version
+exactly log                                                   # list versions
+exactly diff 1 2                                              # compare two versions
+exactly history 10042                                         # follow one row
+exactly diff old.xlsx new.xlsx --key OrderId                  # compare files, no database
 ```
 
-Only `diff` between two files exists so far; the other commands arrive with
-milestone M3. Repeat `--key` for a composite key.
+- The database is the file `exactly.db` in the current folder (`--db PATH`).
+- A dataset is named after the file unless `--dataset NAME` is given. The key
+  column is needed once; later snapshots of the dataset reuse it.
+- Repeat `--key` for a composite key. Use `--sheet` and `--header-row` to pick
+  the table inside the workbook.
+- `exactly diff ... --exit-code` returns 1 if there are differences, for
+  scripts. `--output PATH` writes the report to a file.
+- Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
+  full log. Run `exactly COMMAND --help` for all options.
 
 ## Development setup
 

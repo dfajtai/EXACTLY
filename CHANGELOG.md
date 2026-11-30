@@ -20,6 +20,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - Error handling: exception hierarchy in `exactly/errors.py`; the CLI turns
   expected errors into one line on stderr with a specific exit code (2, 3, 4,
   130) and contains unexpected exceptions without a traceback.
+- Snapshot store (SQLite, `infrastructure/storage.py`) and the commands
+  `exactly snapshot`, `log`, `history`; `exactly diff 1 2` compares two stored
+  snapshots. Options `--db`, `--dataset`, `--label`, `--force`. Snapshots are
+  stored atomically; identical files, a changed key, foreign or newer
+  databases and read access to a missing database are refused with clear
+  messages. Services `snapshot`, `history`; text reports for log and history.
 - `exactly diff OLD NEW --key COLUMN`: compares two Excel files and prints a
   text report (added, removed, modified rows, column changes, rows excluded
   for empty or duplicate keys). Options `--sheet`, `--header-row`,

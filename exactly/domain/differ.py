@@ -60,9 +60,9 @@ def diff_tables(
         InputError: If no key column is given, a key column is repeated, or a
             key column is missing from either table.
     """
-    keys = _check_key_columns(key_columns)
-    old_index, old_problems = _index_rows(old, keys, "old")
-    new_index, new_problems = _index_rows(new, keys, "new")
+    keys = check_key_columns(key_columns)
+    old_index, old_problems = index_rows(old, keys, "old")
+    new_index, new_problems = index_rows(new, keys, "new")
 
     unusable = _keys_with_problems(old_problems) | _keys_with_problems(new_problems)
     for key in unusable:
@@ -144,8 +144,18 @@ def values_equal(
     return left == right
 
 
-def _check_key_columns(key_columns: Sequence[str]) -> tuple[str, ...]:
-    """Validate the key column list."""
+def check_key_columns(key_columns: Sequence[str]) -> tuple[str, ...]:
+    """Validate a list of key column names.
+
+    Args:
+        key_columns: Names given by the user.
+
+    Returns:
+        The names as a tuple.
+
+    Raises:
+        InputError: If the list is empty or contains a name twice.
+    """
     keys = tuple(key_columns)
     if not keys:
         raise InputError("At least one key column is required.")
@@ -156,17 +166,21 @@ def _check_key_columns(key_columns: Sequence[str]) -> tuple[str, ...]:
     return keys
 
 
-def _index_rows(
-    table: Table, key_columns: tuple[str, ...], side: str
-) -> tuple[dict[Key, tuple[CellValue, ...]], list[KeyProblem]]:
-    """Map key to row and collect rows with unusable keys.
+def key_positions(table: Table, key_columns: tuple[str, ...], side: str) -> list[int]:
+    """Find the column index of every key column.
+
+    Args:
+        table: The table that must contain the key columns.
+        key_columns: Key column names.
+        side: ``"old"`` or ``"new"``, used in the error message.
 
     Returns:
-        The index, in table order, containing only rows with a usable key
-        (a duplicated key is kept once here and removed by the caller), and
-        the list of problems found.
+        Column indexes in the order of ``key_columns``.
+
+    Raises:
+        InputError: If a key column is missing, listing the available ones.
     """
-    positions = []
+    positions: list[int] = []
     for name in key_columns:
         if name not in table.columns:
             available = ", ".join(f"'{c}'" for c in table.columns)
@@ -174,6 +188,28 @@ def _index_rows(
                 f"Key column '{name}' not found in the {side} file. Available columns: {available}."
             )
         positions.append(table.columns.index(name))
+    return positions
+
+
+def index_rows(
+    table: Table, key_columns: tuple[str, ...], side: str
+) -> tuple[dict[Key, tuple[CellValue, ...]], list[KeyProblem]]:
+    """Map key to row and collect rows with unusable keys.
+
+    Args:
+        table: The table to index.
+        key_columns: Key column names.
+        side: ``"old"`` or ``"new"``.
+
+    Returns:
+        The index, in table order, containing only rows with a usable key
+        (a duplicated key is kept once here and removed by the caller), and
+        the list of problems found.
+
+    Raises:
+        InputError: If a key column is missing.
+    """
+    positions = key_positions(table, key_columns, side)
 
     keyed = [(tuple(row[p] for p in positions), row) for row in table.rows]
     counts = Counter(key for key, _ in keyed if None not in key)

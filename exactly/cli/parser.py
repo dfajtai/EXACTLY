@@ -7,6 +7,8 @@ from pathlib import Path
 
 from exactly import __version__
 
+DEFAULT_DB = Path("exactly.db")
+
 
 def build_parser() -> argparse.ArgumentParser:
     """Create the top-level argument parser with all subcommands.
@@ -27,7 +29,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_logging_options(parser, top_level=True)
 
     subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
+    _add_snapshot_command(subparsers)
+    _add_log_command(subparsers)
     _add_diff_command(subparsers)
+    _add_history_command(subparsers)
     return parser
 
 
@@ -53,32 +58,100 @@ def _add_logging_options(parser: argparse.ArgumentParser, top_level: bool) -> No
     )
 
 
-def _add_diff_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """Define ``exactly diff OLD NEW --key COLUMN``."""
-    diff = subparsers.add_parser(
-        "diff",
-        help="compare two Excel files",
-        description=(
-            "Compare the same worksheet in two Excel files. Rows are matched by "
-            "the key column(s), not by position."
-        ),
+def _add_store_options(parser: argparse.ArgumentParser) -> None:
+    """Add ``--db`` and ``--dataset``, shared by every command using the database."""
+    parser.add_argument(
+        "--db",
+        type=Path,
+        default=DEFAULT_DB,
+        metavar="PATH",
+        help=f"snapshot database (default: {DEFAULT_DB})",
     )
-    diff.add_argument("old", type=Path, help="the older workbook (.xlsx, .xlsm)")
-    diff.add_argument("new", type=Path, help="the newer workbook (.xlsx, .xlsm)")
-    diff.add_argument(
-        "--key",
-        action="append",
-        required=True,
-        metavar="COLUMN",
-        help="key column that identifies a row; repeat for a composite key",
+    parser.add_argument(
+        "--dataset",
+        metavar="NAME",
+        help="dataset name (default: the only dataset in the database)",
     )
-    diff.add_argument("--sheet", metavar="NAME", help="worksheet name (default: first sheet)")
-    diff.add_argument(
+
+
+def _add_layout_options(parser: argparse.ArgumentParser) -> None:
+    """Add the options that say which table to read from a workbook."""
+    parser.add_argument("--sheet", metavar="NAME", help="worksheet name (default: first sheet)")
+    parser.add_argument(
         "--header-row",
         type=int,
         metavar="N",
         help="1-based row number of the header (default: first non-empty row)",
     )
+
+
+def _add_key_option(parser: argparse.ArgumentParser, help_text: str) -> None:
+    """Add the repeatable ``--key`` option."""
+    parser.add_argument(
+        "--key",
+        action="append",
+        metavar="COLUMN",
+        help=help_text,
+    )
+
+
+def _add_snapshot_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Define ``exactly snapshot FILE --key COLUMN``."""
+    snapshot = subparsers.add_parser(
+        "snapshot",
+        help="store the current state of an Excel file",
+        description=(
+            "Store a workbook as the next snapshot of a dataset. The dataset is "
+            "created on first use and named after the file unless --dataset is given."
+        ),
+    )
+    snapshot.add_argument("file", type=Path, help="the workbook (.xlsx, .xlsm)")
+    _add_key_option(
+        snapshot,
+        "key column that identifies a row; repeat for a composite key "
+        "(required for a new dataset, afterwards the stored key is reused)",
+    )
+    _add_layout_options(snapshot)
+    _add_store_options(snapshot)
+    snapshot.add_argument("--label", metavar="TEXT", help="free text stored with the snapshot")
+    snapshot.add_argument(
+        "--force",
+        action="store_true",
+        help="store even if the file is identical to the latest snapshot",
+    )
+    _add_logging_options(snapshot, top_level=False)
+
+
+def _add_log_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Define ``exactly log``."""
+    log = subparsers.add_parser(
+        "log",
+        help="list stored snapshots",
+        description="List the datasets in the database and their snapshots.",
+    )
+    _add_store_options(log)
+    _add_logging_options(log, top_level=False)
+
+
+def _add_diff_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Define ``exactly diff A B``."""
+    diff = subparsers.add_parser(
+        "diff",
+        help="compare two Excel files or two stored snapshots",
+        description=(
+            "Compare two versions of a table. Give two Excel files (with --key), or "
+            "two snapshot numbers from the database, for example 'exactly diff 1 2'. "
+            "Rows are matched by the key column(s), not by position."
+        ),
+    )
+    diff.add_argument("old", help="the older workbook, or snapshot number")
+    diff.add_argument("new", help="the newer workbook, or snapshot number")
+    _add_key_option(
+        diff,
+        "key column that identifies a row; repeat for a composite key (files only)",
+    )
+    _add_layout_options(diff)
+    _add_store_options(diff)
     diff.add_argument(
         "--output",
         type=Path,
@@ -91,3 +164,18 @@ def _add_diff_command(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
         help="exit with code 1 if there are differences",
     )
     _add_logging_options(diff, top_level=False)
+
+
+def _add_history_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Define ``exactly history KEY...``."""
+    history = subparsers.add_parser(
+        "history",
+        help="show the history of one row",
+        description=(
+            "Show what happened to one row across all snapshots. Give one value per "
+            "key column, in the order of the dataset's key."
+        ),
+    )
+    history.add_argument("key", nargs="+", help="key value(s) of the row")
+    _add_store_options(history)
+    _add_logging_options(history, top_level=False)

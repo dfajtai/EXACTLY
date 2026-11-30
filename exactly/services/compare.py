@@ -9,6 +9,7 @@ from pathlib import Path
 from exactly.domain.differ import diff_tables
 from exactly.domain.models import DiffResult
 from exactly.infrastructure.excel import read_table
+from exactly.infrastructure.storage import SnapshotStore
 
 logger = logging.getLogger(__name__)
 
@@ -53,3 +54,40 @@ def compare_files(
             len(result.key_problems),
         )
     return result
+
+
+def compare_snapshots(
+    db_path: Path,
+    dataset: str | None,
+    first: int,
+    second: int,
+) -> tuple[str, DiffResult]:
+    """Compare two stored snapshots of one dataset.
+
+    Args:
+        db_path: An existing snapshot database.
+        dataset: Dataset name, or ``None`` if the database holds only one.
+        first: Number of the older snapshot.
+        second: Number of the newer snapshot.
+
+    Returns:
+        The dataset name and the differences, using the dataset's key.
+
+    Raises:
+        InputError: If the database, dataset or a snapshot number is unknown.
+        StorageError: If the database cannot be read.
+    """
+    with SnapshotStore(db_path) as store:
+        name = store.resolve_dataset(dataset)
+        keys = store.key_columns(name) or ()
+        old = store.load_table(name, first)
+        new = store.load_table(name, second)
+    result = diff_tables(old, new, keys)
+    logger.info(
+        "Compared snapshots #%d and #%d of '%s': %d changed cells or rows",
+        first,
+        second,
+        name,
+        len(result.changes),
+    )
+    return name, result

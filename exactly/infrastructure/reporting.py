@@ -6,8 +6,18 @@ Pure formatting, no I/O. Writing the text somewhere is the caller's job.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 
-from exactly.domain.models import CellValue, Change, ChangeKind, DiffResult, Key
+from exactly.domain.models import (
+    CellValue,
+    Change,
+    ChangeKind,
+    DatasetLog,
+    DiffResult,
+    HistoryEntry,
+    Key,
+    RowHistory,
+)
 
 EMPTY = "<empty>"
 
@@ -104,3 +114,85 @@ def _group_by_key(changes: list[Change]) -> list[tuple[Key, list[Change]]]:
     for change in changes:
         groups.setdefault(change.key, []).append(change)
     return list(groups.items())
+
+
+def format_log(logs: Sequence[DatasetLog]) -> str:
+    """Render datasets and their snapshots as a table per dataset.
+
+    Args:
+        logs: Datasets to show.
+
+    Returns:
+        The listing, ending with a newline.
+    """
+    blocks = []
+    for log in logs:
+        header = f"Dataset '{log.name}' (key: {', '.join(log.key_columns)})"
+        if not log.snapshots:
+            blocks.append(f"{header}\n  no snapshots")
+            continue
+        rows = [
+            (
+                f"#{s.seq}",
+                s.taken_at,
+                str(s.row_count),
+                s.label or "-",
+                s.source_name,
+            )
+            for s in log.snapshots
+        ]
+        titles = ("Snap", "Taken (UTC)", "Rows", "Label", "File")
+        widths = [max(len(titles[i]), *(len(r[i]) for r in rows)) for i in range(5)]
+        lines = [header]
+        for cells in [titles, *rows]:
+            padded = [
+                cells[i].rjust(widths[i]) if i in (0, 2) else cells[i].ljust(widths[i])
+                for i in range(5)
+            ]
+            lines.append("  " + "  ".join(padded).rstrip())
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks) + "\n"
+
+
+def format_history(history: RowHistory) -> str:
+    """Render the history of one row, oldest snapshot first.
+
+    Args:
+        history: The row's history.
+
+    Returns:
+        The report, ending with a newline.
+    """
+    shown = ", ".join(f"{k}={v}" for k, v in zip(history.key_columns, history.key_text))
+    lines = [f"History of {shown} in dataset '{history.dataset}'"]
+    for entry in history.entries:
+        snapshot = entry.snapshot
+        label = snapshot.label or "-"
+        lines += ["", f"#{snapshot.seq}  {snapshot.taken_at}  {label}  {snapshot.source_name}"]
+        lines += [f"    {text}" for text in _describe_entry(entry, history.key_columns)]
+    return "\n".join(lines) + "\n"
+
+
+def _describe_entry(entry: HistoryEntry, key_columns: tuple[str, ...]) -> list[str]:
+    """Lines that say what happened to the row in one snapshot."""
+    lines: list[str] = []
+    for problem in entry.key_problems:
+        reason = "empty" if problem.reason == "empty" else "duplicated"
+        lines.append(f"! key {reason} in this snapshot; row excluded from the comparison")
+    for change in entry.changes:
+        if change.kind is ChangeKind.ADDED:
+            values = [
+                f"{name}={format_value(value)}"
+                for name, value in change.row
+                if name not in key_columns
+            ]
+            lines.append("+ appeared" + (": " + ", ".join(values) if values else ""))
+        elif change.kind is ChangeKind.REMOVED:
+            lines.append("- removed")
+        else:
+            lines.append(
+                f"{change.column}: {format_value(change.old)} -> {format_value(change.new)}"
+            )
+    if not lines:
+        lines.append("(unchanged)")
+    return lines

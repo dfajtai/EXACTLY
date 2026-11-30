@@ -79,22 +79,24 @@ exactly/
         parser.py       argparse definition, no behavior                 (done)
         app.py          main(): logging, dispatch, error handling        (done)
         exit_codes.py   exit code constants, exception -> code           (done)
-        commands/       one module per subcommand: diff (done); snapshot,
-                        log, history (M3)
+        commands/       one module per subcommand: snapshot, log, diff,
+                        history                                          (done)
 
     services/           APPLICATION: use cases, orchestrates the layers
         compare.py      two files -> DiffResult                          (done)
-        snapshot.py     file -> Table -> stored snapshot                 (M3)
+        snapshot.py     file -> stored snapshot; snapshot listing        (done)
+        history.py      one row across all snapshots                     (done)
 
     domain/             DOMAIN: pure data and logic, no I/O
-        models.py       Table, Change, ChangeKind, CellValue             (done)
+        models.py       Table, Change, DiffResult, SnapshotInfo, ...     (done)
         differ.py       two tables -> DiffResult                         (done)
         normalize.py    cell value normalization                         (done)
 
-    infrastructure/     I/O adapters, one technology each                (M1+)
+    infrastructure/     I/O adapters, one technology each
         excel.py        xlsx -> Table (only place importing openpyxl)  (done)
-        storage.py      SQLite (only place importing sqlite3)
-        reporting.py    DiffResult -> text (done) / HTML (M4)
+        storage.py      SQLite (only place importing sqlite3)            (done)
+        files.py        file hashing                                     (done)
+        reporting.py    diff, log, history -> text (done) / HTML (M4)
 tests/
     data/               small synthetic .xlsx fixtures
     test_*.py
@@ -254,10 +256,12 @@ CREATE TABLE snapshot (
 
 CREATE TABLE snapshot_row (
     snapshot_id INTEGER NOT NULL REFERENCES snapshot(id),
-    row_key     TEXT NOT NULL,           -- JSON array of key values
+    row_no      INTEGER NOT NULL,        -- 1-based position among the data rows
+    row_key     TEXT NOT NULL,           -- JSON array of key values (not unique)
     cells       TEXT NOT NULL,           -- JSON array, same order as columns
-    PRIMARY KEY (snapshot_id, row_key)
+    PRIMARY KEY (snapshot_id, row_no)
 );
+CREATE INDEX idx_snapshot_row_key ON snapshot_row (snapshot_id, row_key);
 
 CREATE TABLE schema_version (version INTEGER NOT NULL);
 ```
@@ -270,7 +274,20 @@ Decisions:
 - Re-adding a file with an identical `source_sha256` as the latest snapshot
   is refused unless `--force`.
 - Changes are not stored, they are always derived. No second source of truth.
-- `schema_version` allows later migrations without guessing.
+- `schema_version` allows later migrations without guessing. A database with
+  another version is refused with a clear message; no migration exists yet.
+- `row_key` is deliberately not unique: rows with a blank or duplicated key
+  are stored as they are, so no data is lost, and excluded only when
+  comparing.
+- Values are stored as JSON, so numbers, booleans, text and blanks keep their
+  type. This is why `history 10042` looks up both the number and the text.
+- Adding a snapshot is one transaction: nothing is written if any check fails.
+- Read commands never create a database; a typo in `--db` is an error.
+- A file that is not an EXACTLY database (other SQLite file, junk, empty
+  file) is rejected, never modified.
+- The dataset's key columns are fixed when it is created. Later snapshots
+  must use the same key (or omit `--key` to reuse it); another key needs
+  another `--dataset` name.
 
 ## 9. Command line
 
@@ -384,7 +401,7 @@ version is irrelevant. What matters is the file.
 | M0 | Skeleton + Windows 7 proof | Package, tests and lint run; `exactly --version` works; a Nuitka `--onefile` build made with Python 3.8 starts on a Windows 7 machine. |
 | M1 | Reader | A fixture workbook becomes a normalized `Table`; edge cases covered (dates, empty cells, duplicate keys). |
 | M2 | Differ + text report | `exactly diff old.xlsx new.xlsx --key ID` prints added, removed, modified. This is the first demo. **Done.** |
-| M3 | Store | `snapshot`, `log`, `diff 1 2`, `history` work against SQLite. |
+| M3 | Store | `snapshot`, `log`, `diff 1 2`, `history` work against SQLite. **Done.** |
 | M4 | HTML report | Self-contained HTML file, highlights changed cells. |
 | M5 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine. |
 
