@@ -6,6 +6,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- ARCHITECTURE.md section 15: design of definitions (table range, column types
+  and roles), type suggestion, project file and GUI. Milestones renumbered
+  (M5 definition, M6 project, M7 GUI, M8 packaging).
+
 ### Added
 
 - HTML diff report (`diff --format html`, or `--output report.html`): one

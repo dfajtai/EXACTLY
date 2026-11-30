@@ -403,7 +403,7 @@ version is irrelevant. What matters is the file.
 - Whether the exe starts on a Windows 7 SP1 machine depends on the Universal
   C Runtime (KB2999226). A missing `api-ms-win-crt-*.dll` error at start
   means it is absent. Unverified: whether Nuitka bundles these DLLs
-  itself. If target machines cannot be updated, M0/M5 must prove the exe
+  itself. If target machines cannot be updated, M0/M8 must prove the exe
   runs on a Windows 7 SP1 without that update, or bundle the UCRT DLLs.
 - If Windows Update is stuck on such a machine, the usual cause is an old
   servicing stack and missing SHA-2 support; the standalone packages
@@ -446,7 +446,10 @@ version is irrelevant. What matters is the file.
 | M2 | Differ + text report | `exactly diff old.xlsx new.xlsx --key ID` prints added, removed, modified. This is the first demo. **Done.** |
 | M3 | Store | `snapshot`, `log`, `diff 1 2`, `history` work against SQLite. **Done.** |
 | M4 | HTML report | Self-contained HTML file (no scripts, no external resources), highlights changed cells. **Done.** |
-| M5 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine. |
+| M5 | Definition | A definition (table range, column types, key, ignored columns) can be inferred, saved as JSON and used by `snapshot` and `diff`. See section 15. |
+| M6 | Project | Definition stored with the snapshots; one project file reopens everything. See section 15.5. |
+| M7 | GUI | Definition editor and report viewer on top of the same services (tkinter). See section 15.6. |
+| M8 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). |
 
 ## 14. Risks and open questions
 
@@ -470,3 +473,191 @@ version is irrelevant. What matters is the file.
   `requirements-dev.txt`. Nuitka on 3.8 needs verification in M0, before any
   other work depends on it.
 - **License** is undecided.
+
+## 15. Definitions, types and the project file (design for M5 to M7)
+
+Status: **planned**. Written down before any code, so the data model is
+settled first and the GUI becomes a thin layer on top of it.
+
+### 15.1 Why
+
+Real tables (for example an HR sheet with 28 columns) need more than
+`--key`:
+
+- Some columns change on their own (a "current date" or "age" column), which
+  buries real changes in noise.
+- Identifiers such as tax or social security numbers must stay text, while
+  amounts must compare as numbers.
+- Some columns are sensitive and should not be stored at all.
+- A workbook can hold several tables, and a table is often only part of a
+  sheet.
+
+A **definition** answers these once, in a file, instead of in command line
+options on every run.
+
+### 15.2 Definition model
+
+A definition describes one or more tables. It is plain JSON (standard
+library only, readable, diff-able, easy for a GUI to read and write):
+
+```json
+{
+  "format": 1,
+  "name": "HR",
+  "tables": [
+    {
+      "id": "hr",
+      "source": { "sheet": "Munka1", "header_row": 1, "range": "A1:AB" },
+      "columns": [
+        { "name": "Adóazonosító jel", "type": "text",    "role": "key" },
+        { "name": "Alapbér",          "type": "integer", "role": "data" },
+        { "name": "Aktuális dátum",   "type": "date",    "role": "ignore" },
+        { "name": "TAJ-szám",         "type": "text",    "role": "exclude" }
+      ]
+    }
+  ]
+}
+```
+
+- **source**: sheet, header row and range. The range may be open-ended
+  (`A1:AB` = to the last non-empty row). Without a range the whole used area
+  is taken, as today. Header names pass through `normalize_name` (see
+  section 6).
+- **Matching** is by column name. Columns missing from the definition are
+  reported as new columns and treated as `mixed` / `data` until the
+  definition is updated. A defined column missing from the file is reported
+  as removed.
+- **role** is one of:
+
+| Role | Stored | Compared | Typical use |
+| --- | --- | --- | --- |
+| `key` | yes | identifies the row | tax id, order id |
+| `data` | yes | yes | default |
+| `ignore` | yes | no | volatile columns such as "current date" |
+| `exclude` | no | no | sensitive data that must not enter the database |
+
+  `ignore` is applied when comparing, so it can be changed later and applies
+  to old snapshots too. `exclude` is applied when storing and cannot be
+  undone for snapshots already taken.
+- **Per-column options** (all optional): `tolerance` for decimals,
+  `ignore_case` for text.
+
+### 15.3 Types
+
+| Type | Meaning | Conversion when reading |
+| --- | --- | --- |
+| `text` | any text; identifiers | numbers become text without a trailing `.0` |
+| `integer` | whole numbers | integral numbers; text of digits only |
+| `decimal` | numbers with decimals | numbers; compared with the existing tolerance |
+| `date` | calendar date | dates and date-times (time dropped); ISO text |
+| `datetime` | date and time | dates and date-times; ISO text |
+| `boolean` | true or false | booleans |
+| `mixed` | anything; **default** | no conversion, strict as today |
+
+Rules:
+
+- A value that cannot be converted is **kept as it is** and counted. The
+  run logs a warning with the column and the number of rows; nothing is
+  silently dropped or guessed.
+- Empty cells stay empty for every type.
+- Conversion happens before storing, so the database holds converted values.
+  The type also settles the known weakness that a key `1` and `"1"` differ:
+  with `type: text` both become `"1"`.
+- No locale guessing (decimal comma, dotted dates). Text that is not clean
+  stays unconverted and is reported; a per-column `decimal_separator` may be
+  added later if real files need it.
+- `mixed` columns are stored in JSON like any other value. Per row, the
+  store already keeps all cells as one JSON array, which keeps types
+  (`1`, `"1"`, `true`). A row stored as a JSON object keyed by column name
+  was considered; it would survive column reordering, but the current array
+  plus the column list per snapshot does the same, so it stays.
+
+### 15.4 Suggesting a definition
+
+`exactly define FILE` reads the table and proposes a definition, which the
+user edits. The suggestion is a function of the values only (pure, in
+`domain`, tested without Excel):
+
+1. Classify every non-empty cell: integer, decimal, boolean, date,
+   date-time, text.
+2. One class only gives that type. Integer plus decimal gives `decimal`.
+   Anything else gives `mixed`, with the share of the majority class as
+   confidence.
+3. Digit-only text, or numbers that look like identifiers (more than 9
+   digits, or text with leading zeros), are suggested as `text`.
+4. Key candidates reuse `key_candidates` (unique, non-empty columns).
+5. **Volatile columns**: a date column whose value is identical in every row
+   and close to the file's modification date is suggested as `ignore`.
+6. Each suggestion carries a reason and sample values, so the user (and the
+   GUI) can see why.
+
+Later, and only if worthwhile: read the sheet a second time without
+`data_only` to flag columns that hold formulas ("computed"), shown dimmed in
+reports.
+
+Command line (M5):
+
+```text
+exactly define data.xlsx [--sheet NAME] [--range A1:AB] [--output def.json]
+exactly snapshot data.xlsx --definition def.json     # key etc. from the file
+exactly diff old.xlsx new.xlsx --definition def.json
+exactly diff 1 2                                      # uses the stored definition
+```
+
+`--key` keeps working for quick use; a definition replaces it.
+
+### 15.5 Storage and the project file (M6)
+
+- Schema version 3: a `definition` table (id, JSON, created) and
+  `snapshot.definition_id`. Every snapshot remembers the definition it was
+  taken with, so history stays reproducible.
+- Changing a definition affects **new snapshots**. Stored values were
+  converted when they were taken. Comparing two snapshots with different
+  definitions logs a warning (types or key may differ); `ignore` roles come
+  from the newer snapshot's definition.
+- The content hash (section 8.1) is computed over columns that are
+  neither `ignore` nor `exclude`, so a changing "current date" column no
+  longer makes identical data look new.
+- **Project file.** The idea is one file that holds the configuration and
+  the history, from which everything can be reopened. Two ways:
+  1. **The database is the project** (recommended): one SQLite file that
+     already contains the definition(s) and all snapshots. No unpacking,
+     atomic transactions, no rewrite of a growing archive on every save.
+     `exactly definition export/import` exchanges the JSON for sharing.
+     SQLite as an application file format is a documented, stable pattern.
+  2. **A ZIP project** (`.exactly`) containing `manifest.json`,
+     `definition.json` and `exactly.db`. It fits "one file with config",
+     but SQLite needs a real file, so opening means extracting to a working
+     folder and saving means rewriting the archive; a crash can lose work
+     and a large database makes every save slow.
+
+  Open question for the owner: option 1 is the plan unless a ZIP is wanted
+  for another reason (for example attachments or reports bundled with the
+  history); the ZIP can be added later as an export of option 1.
+
+### 15.6 GUI (M7)
+
+- **Toolkit: tkinter / ttk.** It ships with Python 3.8, is supported by the
+  Nuitka tk-inter plugin and runs on Windows 7. Not chosen: PySide6 (needs
+  Python 3.9+, no Windows 7) and PyQt5 (heavy executable, GPL).
+- **Layering:** a `gui` package next to `cli`, both calling `services`. No
+  logic in widgets: type suggestion, definition validation and conversion
+  live in `domain` and `services`, tested without a display.
+- **Screens:**
+  1. Open a workbook; choose sheet and range on a preview grid (first rows),
+     with header row selection.
+  2. Column table: name, suggested type with reason and samples, type and
+     role dropdowns, key marker; problems (unconvertible cells) shown inline.
+  3. Save the definition; take a snapshot; pick two snapshots and show the
+     HTML report (section 9, M4) in the system browser.
+- The CLI stays complete; the GUI is a convenience, not the only way in.
+
+### 15.7 Decisions and open points
+
+- JSON over XML for the definition: standard library, simpler, no schema
+  language needed. The file carries `format` for later migration.
+- Strict (`mixed`) stays the default, so behaviour does not change for users
+  without a definition.
+- Open: ZIP versus database-as-project (15.5); whether `exclude` needs a
+  confirmation in the GUI; multiple tables per sheet (ranges allow it, the
+  GUI flow for it is not designed yet); a per-column `decimal_separator`.
