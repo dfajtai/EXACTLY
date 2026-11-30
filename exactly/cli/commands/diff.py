@@ -10,7 +10,7 @@ from pathlib import Path
 from exactly.cli.exit_codes import EXIT_CHANGES, EXIT_OK
 from exactly.domain.models import DiffResult
 from exactly.errors import InputError
-from exactly.infrastructure.reporting import format_text
+from exactly.infrastructure.reporting import format_html, format_text
 from exactly.services.compare import compare_files, compare_snapshots
 
 logger = logging.getLogger(__name__)
@@ -44,7 +44,8 @@ def run(args: argparse.Namespace) -> int:
     else:
         result, old_label, new_label = _compare_files(args)
 
-    _emit(format_text(result, old_label, new_label), args.output)
+    render = format_html if _wants_html(args) else format_text
+    _emit(render(result, old_label, new_label), args.output)
 
     if args.exit_code and result.has_differences:
         return EXIT_CHANGES
@@ -79,6 +80,13 @@ def _compare_snapshots(args: argparse.Namespace) -> tuple[DiffResult, str, str]:
     first, second = int(args.old), int(args.new)
     dataset, result = compare_snapshots(args.db, args.dataset, first, second)
     return result, f"{dataset} #{first}", f"{dataset} #{second}"
+
+
+def _wants_html(args: argparse.Namespace) -> bool:
+    """HTML if ``--format html`` is given, or if ``--output`` ends in ``.html``/``.htm``."""
+    if args.format:
+        return bool(args.format == "html")
+    return args.output is not None and args.output.suffix.lower() in (".html", ".htm")
 
 
 def _is_snapshot_number(text: str) -> bool:

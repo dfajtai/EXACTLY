@@ -169,6 +169,11 @@ def _add_diff_command(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
         help="write the report to this file instead of the console",
     )
     diff.add_argument(
+        "--format",
+        choices=("text", "html"),
+        help="report format (default: html if --output ends in .html, otherwise text)",
+    )
+    diff.add_argument(
         "--exit-code",
         action="store_true",
         help="exit with code 1 if there are differences",

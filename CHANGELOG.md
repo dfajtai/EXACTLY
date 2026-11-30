@@ -6,6 +6,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- HTML diff report (`diff --format html`, or `--output report.html`): one
+  self-contained page, old values struck through, new values highlighted,
+  added and removed rows coloured.
+
 ## [0.1.0] - 2026-11-30
 
 ### Added

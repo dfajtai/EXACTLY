@@ -1,10 +1,11 @@
-"""Report output: turns a DiffResult into text.
+"""Report output: turns results into text or HTML.
 
 Pure formatting, no I/O. Writing the text somewhere is the caller's job.
 """
 
 from __future__ import annotations
 
+import html
 import json
 from collections.abc import Sequence
 
@@ -84,6 +85,145 @@ def format_text(result: DiffResult, old_label: str, new_label: str) -> str:
         lines += ["", "No differences."]
 
     return "\n".join(lines) + "\n"
+
+
+_HTML_STYLE = """
+:root { color-scheme: light dark; --add: #1a7f37; --del: #cf222e; --mod: #9a6700;
+  --add-bg: #dafbe1; --del-bg: #ffebe9; --mod-bg: #fff8c5; --line: #d0d7de; --muted: #6e7781;
+  --head: #f6f8fa; }
+@media (prefers-color-scheme: dark) { :root { --add: #3fb950; --del: #f85149; --mod: #d29922;
+  --add-bg: #12261e; --del-bg: #2d1214; --mod-bg: #2b2210; --line: #30363d; --muted: #8b949e;
+  --head: #161b22; } }
+body { font: 14px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 70rem; padding: 0 1rem; }
+h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
+table { border-collapse: collapse; margin: .5rem 0; }
+th, td { border: 1px solid var(--line); padding: .25rem .6rem; text-align: left;
+vertical-align: top; }
+th { background: var(--head); }
+.key { font-weight: 600; } .muted { color: var(--muted); }
+.add { background: var(--add-bg); } .del { background: var(--del-bg); }
+.mod { background: var(--mod-bg); }
+.old { color: var(--del); text-decoration: line-through; } .new { color: var(--add);
+font-weight: 600; }
+.summary span { margin-right: 1rem; font-weight: 600; }
+.summary .a { color: var(--add); } .summary .r { color: var(--del); }
+.summary .m { color: var(--mod); }
+"""
+
+
+def format_html(result: DiffResult, old_label: str, new_label: str) -> str:
+    """Render a diff as one self-contained HTML page.
+
+    Changed cells are highlighted: old values struck through in red, new
+    values in green. Added rows are green, removed rows red. The page has no
+    scripts and no external resources, so it can be mailed or archived.
+
+    Args:
+        result: The comparison to describe.
+        old_label: Name shown for the old version.
+        new_label: Name shown for the new version.
+
+    Returns:
+        The complete HTML document, ending with a newline.
+    """
+    added = [c for c in result.changes if c.kind is ChangeKind.ADDED]
+    removed = [c for c in result.changes if c.kind is ChangeKind.REMOVED]
+    modified = [c for c in result.changes if c.kind is ChangeKind.MODIFIED]
+    modified_rows = _group_by_key(modified)
+    esc = html.escape
+    title = f"{old_label} \u2192 {new_label}"
+
+    body = [
+        f"<h1>{esc(title)}</h1>",
+        f"<p class='muted'>Key: {esc(', '.join(result.key_columns))}</p>",
+        "<p class='summary'>"
+        f"<span class='a'>{len(added)} added</span>"
+        f"<span class='r'>{len(removed)} removed</span>"
+        f"<span class='m'>{len(modified_rows)} modified rows ({len(modified)} cells)</span>"
+        f"<span class='muted'>{result.unchanged_rows} unchanged</span></p>",
+    ]
+
+    if result.added_columns or result.removed_columns:
+        items = [f"<li class='add'>+ {esc(n)}</li>" for n in result.added_columns]
+        items += [f"<li class='del'>- {esc(n)}</li>" for n in result.removed_columns]
+        body += ["<h2>Columns</h2>", f"<ul>{''.join(items)}</ul>"]
+
+    if added:
+        body += ["<h2>Added rows</h2>", _html_rows(added, "add", result.key_columns)]
+    if removed:
+        body += ["<h2>Removed rows</h2>", _html_rows(removed, "del", result.key_columns)]
+    if modified_rows:
+        body += ["<h2>Modified rows</h2>", _html_modified(modified_rows, result.key_columns)]
+
+    if result.key_problems:
+        items = []
+        for problem in result.key_problems:
+            reason = "empty key" if problem.reason == "empty" else "duplicate key"
+            text = (
+                f"{problem.side} file, data row {problem.row_number}: {reason} "
+                f"({format_key(result.key_columns, problem.key)})"
+            )
+            items.append(f"<li>{esc(text)}</li>")
+        body += ["<h2>Rows excluded from the comparison</h2>", f"<ul>{''.join(items)}</ul>"]
+
+    if not result.has_differences and not result.key_problems:
+        body.append("<p>No differences.</p>")
+
+    return (
+        "<!DOCTYPE html>\n<html lang='en'>\n<head>\n<meta charset='utf-8'>\n"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>\n"
+        f"<title>{esc(title)}</title>\n<style>{_HTML_STYLE}</style>\n</head>\n<body>\n"
+        + "\n".join(body)
+        + "\n</body>\n</html>\n"
+    )
+
+
+def _html_value(value: CellValue) -> str:
+    """Escaped cell value; blanks are shown as a muted ``<empty>``."""
+    if value is None:
+        return f"<span class='muted'>{html.escape(EMPTY)}</span>"
+    return html.escape(format_value(value))
+
+
+def _html_rows(changes: list[Change], css: str, key_columns: tuple[str, ...]) -> str:
+    """Table of whole rows (added or removed), key columns first."""
+    names: list[str] = list(key_columns)
+    for change in changes:
+        names += [n for n, _ in change.row if n not in names]
+    head = "".join(f"<th>{html.escape(n)}</th>" for n in names)
+    lines = []
+    for change in changes:
+        values = dict(change.row)
+        cells = "".join(
+            f"<td class='{'key' if n in key_columns else ''}'>{_html_value(values.get(n))}</td>"
+            for n in names
+        )
+        lines.append(f"<tr class='{css}'>{cells}</tr>")
+    return f"<table><tr>{head}</tr>{''.join(lines)}</table>"
+
+
+def _html_modified(rows: list[tuple[Key, list[Change]]], key_columns: tuple[str, ...]) -> str:
+    """Table of modified rows: key columns plus every column that changed."""
+    changed: list[str] = []
+    for _, cells in rows:
+        changed += [c.column for c in cells if c.column and c.column not in changed]
+    names = [*key_columns, *changed]
+    head = "".join(f"<th>{html.escape(n)}</th>" for n in names)
+    lines = []
+    for key, cells in rows:
+        by_column = {c.column: c for c in cells}
+        parts = [f"<td class='key'>{_html_value(value)}</td>" for value in key]
+        for name in changed:
+            change = by_column.get(name)
+            if change is None:
+                parts.append("<td class='muted'>&nbsp;</td>")
+            else:
+                parts.append(
+                    f"<td class='mod'><span class='old'>{_html_value(change.old)}</span> "
+                    f"&rarr; <span class='new'>{_html_value(change.new)}</span></td>"
+                )
+        lines.append(f"<tr>{''.join(parts)}</tr>")
+    return f"<table><tr>{head}</tr>{''.join(lines)}</table>"
 
 
 def format_value(value: CellValue) -> str:

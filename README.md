@@ -54,6 +54,7 @@ exactly log                                                   # list versions
 exactly diff 1 2                                              # compare two versions
 exactly history 10042                                         # follow one row
 exactly diff old.xlsx new.xlsx --key OrderId                  # compare files, no database
+exactly diff 1 2 --output report.html                         # HTML report (.html or --format html)
 ```
 
 - The database is the file `exactly.db` in the current folder (`--db PATH`).

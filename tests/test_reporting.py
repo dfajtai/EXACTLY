@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from exactly.domain.differ import diff_tables
 from exactly.domain.models import Table
-from exactly.infrastructure.reporting import format_key, format_text, format_value
+from exactly.infrastructure.reporting import format_html, format_key, format_text, format_value
 
 
 def test_format_value() -> None:
@@ -61,3 +61,28 @@ def test_excluded_rows_are_listed() -> None:
     assert "Rows excluded from the comparison:" in text
     assert "! old file, data row 1: empty key (id=<empty>)" in text
     assert "No differences." not in text
+
+
+def test_html_report_highlights_changes_and_escapes() -> None:
+    old = Table(("id", "name", "qty"), ((1, "Anna", 5), (2, "<b>Béla</b>", 7)))
+    new = Table(("id", "name", "qty"), ((1, "Anna", 6), (3, "Cecil", 1)))
+
+    page = format_html(diff_tables(old, new, ["id"]), "old.xlsx", "new.xlsx")
+
+    assert page.startswith("<!DOCTYPE html>")
+    assert "<meta charset='utf-8'>" in page
+    assert "<span class='old'>5</span> &rarr; <span class='new'>6</span>" in page
+    assert "<h2>Added rows</h2>" in page and "Cecil" in page
+    assert "<h2>Removed rows</h2>" in page
+    assert "&lt;b&gt;Béla&lt;/b&gt;" in page
+    assert "<b>B" not in page
+    assert "<script" not in page and "http" not in page
+
+
+def test_html_report_without_differences() -> None:
+    table = Table(("id",), ((1,),))
+
+    page = format_html(diff_tables(table, table, ["id"]), "a", "b")
+
+    assert "<p>No differences.</p>" in page
+    assert "<h2>Modified rows</h2>" not in page

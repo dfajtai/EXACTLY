@@ -124,3 +124,24 @@ def test_comparing_files_without_key_is_a_clean_error(
 
     assert code == EXIT_USAGE
     assert "needs at least one --key" in capsys.readouterr().err
+
+
+def test_html_output_chosen_by_extension(versions: tuple[Path, Path], tmp_path: Path) -> None:
+    old, new = versions
+    target = tmp_path / "report.html"
+
+    assert main(["diff", str(old), str(new), "--key", "id", "--output", str(target)]) == EXIT_OK
+
+    assert target.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
+
+
+def test_format_option_overrides_extension(versions: tuple[Path, Path], tmp_path: Path) -> None:
+    old, new = versions
+    as_text = tmp_path / "report.html"
+    as_html = tmp_path / "report.txt"
+
+    main(["diff", str(old), str(new), "--key", "id", "--format", "text", "--output", str(as_text)])
+    main(["diff", str(old), str(new), "--key", "id", "--format", "html", "--output", str(as_html)])
+
+    assert as_text.read_text(encoding="utf-8").startswith("Comparing")
+    assert as_html.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")

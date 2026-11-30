@@ -97,7 +97,7 @@ exactly/
         excel.py        xlsx -> Table (only place importing openpyxl)  (done)
         storage.py      SQLite (only place importing sqlite3)            (done)
         files.py        file hash, size, modification time               (done)
-        reporting.py    diff, log, history -> text (done) / HTML (M4)
+        reporting.py    diff -> text / HTML; log, history -> text (done)
 tests/
     data/               small synthetic .xlsx fixtures
     test_*.py
@@ -340,7 +340,8 @@ exactly log           [--dataset NAME] [--db PATH] [--details]
 exactly diff A B      A, B = snapshot numbers  -> uses the database
 exactly diff A.xlsx B.xlsx --key COL ...        -> no database  (implemented)
                       [--sheet NAME] [--header-row N] [--output PATH]
-                      [--exit-code] [--format text|html  (html: M4)]
+                      [--exit-code] [--format text|html]
+                      (default: html if --output ends in .html, else text)
 exactly history KEY   [--dataset NAME] [--db PATH]   # all changes of one row
 ```
 
@@ -444,7 +445,7 @@ version is irrelevant. What matters is the file.
 | M1 | Reader | A fixture workbook becomes a normalized `Table`; edge cases covered (dates, empty cells, duplicate keys). |
 | M2 | Differ + text report | `exactly diff old.xlsx new.xlsx --key ID` prints added, removed, modified. This is the first demo. **Done.** |
 | M3 | Store | `snapshot`, `log`, `diff 1 2`, `history` work against SQLite. **Done.** |
-| M4 | HTML report | Self-contained HTML file, highlights changed cells. |
+| M4 | HTML report | Self-contained HTML file (no scripts, no external resources), highlights changed cells. **Done.** |
 | M5 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine. |
 
 ## 14. Risks and open questions
