@@ -42,8 +42,9 @@ Excel is never launched, so the installed Office version does not matter.
 Only the version of the *file* does. Details and caveats are in
 [ARCHITECTURE.md](ARCHITECTURE.md#excel-compatibility).
 
-Windows 7 needs Service Pack 1 and the Universal C Runtime update
-(KB2999226) for the executable to start.
+Python is needed only on the machine that builds the executable. A
+Windows 7 target only runs the finished `exactly.exe`; it needs Service Pack 1
+and, most likely, the Universal C Runtime update (KB2999226).
 
 ## Planned usage
 

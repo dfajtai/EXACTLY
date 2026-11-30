@@ -20,6 +20,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - Error handling: exception hierarchy in `exactly/errors.py`; the CLI turns
   expected errors into one line on stderr with a specific exit code (2, 3, 4,
   130) and contains unexpected exceptions without a traceback.
+- Excel reader `infrastructure/excel.py`: reads one worksheet of an
+  `.xlsx` / `.xlsm` file into a `Table`. Sheet and header-row selection,
+  empty-row skipping, header validation (blank and duplicate names), clear
+  errors for missing, legacy (`.xls`, `.xlsb`), corrupt and password-protected
+  files.
+- Cell normalization `domain/normalize.py` (text, integral floats, dates,
+  non-finite numbers).
+- `types-openpyxl` in `requirements-dev.txt` for type checking.
 - Package skeleton `exactly/` with `python -m exactly --version`, and the
   first tests. `pytest`, `ruff` and `mypy --strict` pass on Python 3.8.
 
