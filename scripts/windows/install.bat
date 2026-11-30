@@ -15,6 +15,8 @@ if errorlevel 1 goto failed
 python -m pip install -r requirements-dev.txt
 if errorlevel 1 goto failed
 
+git config core.hooksPath scripts/hooks >nul 2>&1
+
 echo.
 echo Done. Activate with:  .venv\Scripts\activate
 echo Run with:             scripts\windows\run.bat --help

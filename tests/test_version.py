@@ -5,6 +5,9 @@ from pathlib import Path
 import exactly
 
 
-def test_version_file_matches_package_version() -> None:
+def test_package_version_extends_version_file() -> None:
+    """VERSION holds MAJOR.MINOR.0; the hook may only raise the patch number."""
     version_file = Path(__file__).resolve().parent.parent / "VERSION"
-    assert version_file.read_text(encoding="utf-8").strip() == exactly.__version__
+    base = version_file.read_text(encoding="utf-8").strip()
+    assert exactly.__version__.startswith(base.rsplit(".", 1)[0] + ".")
+    assert all(part.isdigit() for part in exactly.__version__.split("."))
