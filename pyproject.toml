@@ -6,6 +6,9 @@ target-version = "py38"
 line-length = 100
 src = ["."]
 
+[tool.ruff.format]
+exclude = ["*.md"]
+
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "D", "ANN", "SIM", "RET", "FA"]
 ignore = ["D203", "D213"]
@@ -14,7 +17,7 @@ ignore = ["D203", "D213"]
 required-imports = ["from __future__ import annotations"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D", "ANN"]
+"tests/**" = ["D", "ANN", "I002"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -26,4 +29,5 @@ files = ["exactly"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-ra"

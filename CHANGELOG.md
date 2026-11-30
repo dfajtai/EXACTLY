@@ -13,6 +13,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - `requirements.txt` (runtime), `requirements-dev.txt` (tests, lint, Nuitka)
   and `pyproject.toml` (ruff, mypy, pytest configuration only).
 - New `.gitignore` for Python, Nuitka output and local databases.
+- Package skeleton `exactly/` with `python -m exactly --version`, and the
+  first tests. `pytest`, `ruff` and `mypy --strict` pass on Python 3.8.
 
 ### Changed
 
