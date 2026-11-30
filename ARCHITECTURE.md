@@ -19,7 +19,7 @@ In scope:
 - Store snapshots in SQLite.
 - Diff two snapshots (or two files, without a database).
 - Text and HTML reports.
-- Windows executable via Nuitka.
+- Windows executable via Nuitka, running on Windows 7 SP1 and newer.
 
 Out of scope: see [README](README.md#non-goals-for-now).
 
@@ -94,20 +94,22 @@ Rules:
 ### Sketch of the main types
 
 ```python
-@dataclass(frozen=True, slots=True)
+from __future__ import annotations
+
+CellValue = Optional[Union[str, int, float, bool]]   # runtime alias: typing, not "|"
+
+@dataclass(frozen=True)
 class Table:
     columns: tuple[str, ...]
     rows: tuple[tuple[CellValue, ...], ...]
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class Change:
     kind: ChangeKind               # ADDED | REMOVED | MODIFIED
     key: tuple[CellValue, ...]
     column: str | None = None      # set for MODIFIED, one Change per cell
     old: CellValue = None
     new: CellValue = None
-
-CellValue = str | int | float | bool | None
 ```
 
 ## 6. Reading and normalizing cells
@@ -224,7 +226,7 @@ version is irrelevant. What matters is the file.
 
 ## 11. Packaging
 
-- Build with Nuitka on Windows 10+ with a C compiler (MSVC or MinGW64,
+- Build with Nuitka and **Python 3.8 (64-bit)** with a C compiler (MinGW64,
   downloaded by Nuitka on first use if `--assume-yes-for-downloads`):
 
   ```text
@@ -233,19 +235,38 @@ version is irrelevant. What matters is the file.
 
   Entry point is the `exactly` package (`__main__.py`).
 - Result: one `exactly.exe`, no Python or Office on the target machine.
-- **Windows 7 is not supported.** Python 3.12 does not run on it and the
-  executable bundles that runtime. Office 2010 itself is fine, because only
-  its files are consumed. If Windows 7 is ever required, the Python version
-  has to drop to 3.8, which conflicts with the 3.12 requirement.
+- **Windows 7 is a hard requirement.** The executable bundles the Python
+  runtime, so the Python version decides the minimum OS. 3.8 is the last
+  release that supports Windows 7; 3.9 and newer do not start there. The
+  build must therefore be made with 3.8, not just tested with it.
+  Python 3.8 is end-of-life: acceptable for an offline local tool, but do
+  not add network features without revisiting this.
+- Target machines need Windows 7 SP1 and the Universal C Runtime update
+  (KB2999226). Document this in the release notes.
+- Building on Windows 10/11 with Python 3.8 is fine; the result still runs
+  on Windows 7. The final smoke test must run on a real Windows 7 machine
+  or VM.
 - Reproducibility: pin the Nuitka version used for a release in the release
   notes. Antivirus false positives on `--onefile` are a known risk; fall
   back to `--standalone` (a folder) if that happens.
 
 ## 12. Conventions
 
-- Python 3.12, PEP 8, PEP 484/604 typing (`str | None`, `list[int]`, no
-  `typing.List`). `from __future__ import annotations` is not used.
-- Full type hints on all functions; `mypy --strict` clean.
+- **Python 3.8 is the language level** (Windows 7 support). Every module
+  starts with `from __future__ import annotations`, so annotations may use
+  `str | None` and `list[int]`. This only works in annotations: anything
+  evaluated at runtime (type aliases, `isinstance`, `cast`, dataclass
+  field defaults, `TypedDict` bodies) must use `typing.Optional`,
+  `typing.Union`, `typing.List` and friends.
+- Forbidden because they need newer than 3.8: `match`, parenthesized
+  multi-item `with`, `dict | dict`, `str.removeprefix/removesuffix`,
+  `functools.cache`, `zoneinfo`, `zip(strict=True)`, `@dataclass(slots=True,
+  kw_only=True)`, `list[int]` outside annotations, `math.lcm`. `ruff` with
+  `target-version = "py38"` catches most of these.
+- Code is also run through the test suite on Python 3.12 when available, to
+  keep an easy upgrade path once Windows 7 is dropped. 3.8 is authoritative.
+- PEP 8, PEP 484 typing. Full type hints on all functions; `mypy --strict`
+  clean.
 - Google-style docstrings on every public module, class and function.
 - `ruff` for lint and formatting (configuration in `pyproject.toml`).
 - Standard library `logging`, not `print`, except in `cli.py` output.
@@ -257,7 +278,7 @@ version is irrelevant. What matters is the file.
 
 | # | Result | Done when |
 | --- | --- | --- |
-| M0 | Skeleton | Package, tests and lint run in CI-less local setup; `exactly --version` works. |
+| M0 | Skeleton + Windows 7 proof | Package, tests and lint run; `exactly --version` works; a Nuitka `--onefile` build made with Python 3.8 starts on a Windows 7 machine. |
 | M1 | Reader | A fixture workbook becomes a normalized `Table`; edge cases covered (dates, empty cells, duplicate keys). |
 | M2 | Differ + text report | `exactly diff old.xlsx new.xlsx --key ID` prints added, removed, modified. This is the first demo. |
 | M3 | Store | `snapshot`, `log`, `diff 1 2`, `history` work against SQLite. |
@@ -278,4 +299,11 @@ version is irrelevant. What matters is the file.
 - **Privacy.** The database contains the full table contents. It is a local
   file and is excluded in `.gitignore`; sample data in `tests/data` must be
   synthetic.
+- **Python 3.8 end-of-life.** No security fixes. Fine for an offline tool
+  that only reads local files; revisit if the Windows 7 requirement goes
+  away (then move to a supported Python).
+- **Windows 7 build and tooling.** Some tools (recent mypy, pytest) no
+  longer run on 3.8, so development pins older versions in
+  `requirements-dev.txt`. Nuitka on 3.8 needs verification in M0, before any
+  other work depends on it.
 - **License** is undecided.

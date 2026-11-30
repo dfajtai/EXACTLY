@@ -8,7 +8,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Project restart in Python 3.12 with planning documents:
+- Project restart in Python (3.8, see below) with planning documents:
   `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`.
 - `requirements.txt` (runtime), `requirements-dev.txt` (tests, lint, Nuitka)
   and `pyproject.toml` (ruff, mypy, pytest configuration only).
@@ -16,6 +16,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Language level set to **Python 3.8** because Windows 7 support is required
+  (3.8 is the last Python that runs on it). Code style, tooling pins and
+  packaging notes updated accordingly.
 - The previous C# / Avalonia code base was moved to the
   `archive/csharp-avalonia` branch (tag `archive-csharp-avalonia`).
   `main` starts from an empty history.

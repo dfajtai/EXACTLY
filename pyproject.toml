@@ -2,13 +2,16 @@
 # the application is packaged with Nuitka, not installed via this file.
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py38"
 line-length = 100
 src = ["."]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "N", "D", "ANN", "SIM", "RET"]
+select = ["E", "F", "W", "I", "B", "UP", "N", "D", "ANN", "SIM", "RET", "FA"]
 ignore = ["D203", "D213"]
+
+[tool.ruff.lint.isort]
+required-imports = ["from __future__ import annotations"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "ANN"]
@@ -17,7 +20,7 @@ ignore = ["D203", "D213"]
 convention = "google"
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.8"
 strict = true
 files = ["exactly"]
 

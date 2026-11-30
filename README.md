@@ -35,12 +35,15 @@ history you can query years later.
 | --- | --- |
 | Files written by Excel | 2010 (baseline), 2013, 2016, 2019, 2021, 365 |
 | File formats | `.xlsx`, `.xlsm` (Office Open XML) |
-| Build and run OS | Windows 10 or newer (64-bit) |
-| Python (development) | 3.12 |
+| Run on | Windows 7 SP1 (with updates, see below), 8.1, 10, 11 |
+| Python | 3.8 (the last version that runs on Windows 7) |
 
 Excel is never launched, so the installed Office version does not matter.
 Only the version of the *file* does. Details and caveats are in
 [ARCHITECTURE.md](ARCHITECTURE.md#excel-compatibility).
+
+Windows 7 needs Service Pack 1 and the Universal C Runtime update
+(KB2999226) for the executable to start.
 
 ## Planned usage
 
@@ -57,7 +60,7 @@ Commands are final only once the matching milestone is done.
 ## Development setup
 
 ```text
-py -3.12 -m venv .venv
+py -3.8 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements-dev.txt
 pytest

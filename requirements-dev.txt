@@ -1,10 +1,14 @@
 -r requirements.txt
 
-# Tests, lint, typing
-pytest>=8.0
-ruff>=0.6
-mypy>=1.11
+# Development environment is Python 3.8 (Windows 7 support), so newer tool
+# releases that dropped 3.8 are excluded by upper bounds.
 
-# Packaging (build on Windows; Nuitka needs a C compiler, e.g. MSVC or MinGW64)
-nuitka>=2.4
+# Tests, lint, typing
+pytest>=8.0,<8.4
+ruff>=0.6
+mypy>=1.11,<1.15
+
+# Packaging (build with Python 3.8; Nuitka needs a C compiler, MinGW64 is
+# downloaded by Nuitka on first use). Verify the pin in milestone M0.
+nuitka>=2.4,<3
 zstandard>=0.22  # optional: smaller --onefile output
