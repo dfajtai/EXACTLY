@@ -13,6 +13,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - `requirements.txt` (runtime), `requirements-dev.txt` (tests, lint, Nuitka)
   and `pyproject.toml` (ruff, mypy, pytest configuration only).
 - New `.gitignore` for Python, Nuitka output and local databases.
+- Layered package structure (`cli`, `domain`; `services` and
+  `infrastructure` follow in M1+), core types in `domain/models.py`.
+- Logging: `exactly/logging_setup.py`, global options `-v` / `-vv` and
+  `--log-file PATH`.
+- Error handling: exception hierarchy in `exactly/errors.py`; the CLI turns
+  expected errors into one line on stderr with a specific exit code (2, 3, 4,
+  130) and contains unexpected exceptions without a traceback.
 - Package skeleton `exactly/` with `python -m exactly --version`, and the
   first tests. `pytest`, `ruff` and `mypy --strict` pass on Python 3.8.
 

@@ -46,17 +46,17 @@ Change kinds:
 
 ```text
 .xlsx file
-   |  reader.py   (openpyxl, read-only, cached values)
+   |  infrastructure/excel.py (openpyxl, read-only, cached values)
    v
 Table  ---- normalize ---->  Snapshot (in memory)
                                 |
               +-----------------+------------------+
-              | store.py (SQLite)                  | differ.py
+              | infrastructure/storage.py (SQLite)  | domain/differ.py
               v                                    v
         persisted snapshot                  list[Change]
                                                    |
                                                    v
-                                         report.py (text / HTML)
+                                         infrastructure/reporting.py (text / HTML)
 ```
 
 `diff old.xlsx new.xlsx` skips the store: both files go straight through
@@ -64,32 +64,101 @@ reader and differ.
 
 ## 5. Modules
 
-Flat package, one responsibility per module, no framework, no plugin system.
+Four layers, one responsibility per module, no framework, no plugin system.
+`(done)` marks what exists today; the rest arrives with its milestone.
 
 ```text
 exactly/
-    __init__.py     version string
-    __main__.py     python -m exactly / Nuitka entry point
-    cli.py          argparse, wiring, exit codes
-    models.py       dataclasses: Table, Snapshot, Change, enums
-    reader.py       xlsx -> Table; cell value normalization
-    differ.py       two Snapshots -> list[Change]
-    store.py        SQLite persistence of datasets and snapshots
-    report.py       list[Change] -> text / HTML string
+    __init__.py         version, NullHandler on the "exactly" logger     (done)
+    __main__.py         python -m exactly / Nuitka entry point           (done)
+    errors.py           ExactlyError, InputError, StorageError           (done)
+    logging_setup.py    configure_logging(), reset_logging()             (done)
+
+    cli/                PRESENTATION: the only layer that talks to the user
+        __init__.py     exports main                                     (done)
+        parser.py       argparse definition, no behavior                 (done)
+        app.py          main(): logging, dispatch, error handling        (done)
+        exit_codes.py   exit code constants, exception -> code           (done)
+        commands/       one module per subcommand (snapshot, diff, ...)  (M2+)
+
+    services/           APPLICATION: use cases, orchestrates the layers  (M2+)
+        snapshot.py     file -> Table -> stored snapshot
+        compare.py      two sources -> list[Change]
+
+    domain/             DOMAIN: pure data and logic, no I/O
+        models.py       Table, Change, ChangeKind, CellValue             (done)
+        differ.py       two tables -> list[Change]                       (M2)
+        normalize.py    cell value normalization                         (M1)
+
+    infrastructure/     I/O adapters, one technology each                (M1+)
+        excel.py        xlsx -> Table (only place importing openpyxl)
+        storage.py      SQLite (only place importing sqlite3)
+        reporting.py    list[Change] -> text / HTML string
 tests/
-    data/           small .xlsx fixtures
+    data/               small synthetic .xlsx fixtures
     test_*.py
+```
+
+Dependency direction (imports only point downwards):
+
+```text
+cli -> services -> domain
+           |          ^
+           +-> infrastructure
+errors, logging_setup: usable from every layer
 ```
 
 Rules:
 
-- `models.py` and `differ.py` are pure: no file, database or console access.
-  They are the part worth testing heavily.
-- Only `reader.py` imports `openpyxl`. Only `store.py` imports `sqlite3`.
-- Only `cli.py` prints or calls `sys.exit`.
+- `domain` is pure: no files, database, console or logging configuration.
+  It is the part worth testing heavily.
+- `infrastructure` modules wrap exactly one technology and translate its
+  exceptions into `ExactlyError` subclasses (see 5.1).
+- `services` contain the workflow and no technology specifics.
+- Only `cli` prints, reads `sys.argv` or returns exit codes.
 - Plain functions and frozen dataclasses. Classes only where state is real
-  (the database connection in `store.py`). No abstract base classes until a
-  second implementation exists.
+  (the database connection in `infrastructure/storage.py`). No abstract base
+  classes until a second implementation exists.
+
+### 5.1 Error handling
+
+- `errors.py` defines `ExactlyError` and two subclasses: `InputError` (bad
+  file, option or content) and `StorageError` (database). Their message is
+  a complete sentence meant for the user.
+- Lower layers raise these, chaining the cause: `raise InputError("...")
+  from exc`. They never print and never call `sys.exit`.
+- `cli.app.main()` is the single catch point and never lets an exception
+  escape:
+
+  | Caught | User sees on stderr | Exit code |
+  | --- | --- | --- |
+  | `InputError` | `exactly: error: <message>` | 2 |
+  | `StorageError` | `exactly: error: <message>` | 3 |
+  | other `ExactlyError` | `exactly: error: <message>` | 4 |
+  | `KeyboardInterrupt` | `exactly: error: Interrupted.` | 130 |
+  | any other exception | generic "unexpected error, this is a bug" + hint | 4 |
+
+- Tracebacks are never shown by default. They are logged at `DEBUG`: visible
+  with `-vv`, and always in the file given by `--log-file`.
+- Expected problems found while processing data (a row with an empty key,
+  an unreadable cell) are logged as warnings and counted, and processing
+  continues where that is safe. They only become errors when the result
+  would otherwise be wrong.
+
+### 5.2 Logging
+
+- Every module uses `logger = logging.getLogger(__name__)`. No module
+  configures handlers; `exactly/__init__.py` installs a `NullHandler` so the
+  package stays silent when used as a library.
+- `cli.app.main()` calls `configure_logging(verbosity, log_file)` once.
+  Console (stderr): `WARNING` by default, `-v` for `INFO`, `-vv` for `DEBUG`.
+  File (`--log-file PATH`): always `DEBUG`, timestamped, UTF-8.
+- Command results go to stdout with `print`; logging is for diagnostics only.
+- Levels: `DEBUG` internals and tracebacks, `INFO` milestones of a command
+  (file opened, N rows read), `WARNING` recoverable data problems, `ERROR`
+  is not used for command failures (those are reported by the CLI, once).
+- Never log cell contents at `INFO` or above, only counts and names:
+  the data may be confidential.
 
 ### Sketch of the main types
 
@@ -202,9 +271,10 @@ exactly history KEY   [--dataset NAME] [--db PATH]   # all changes of one row
 ```
 
 - Dataset name defaults to the file stem.
+- Global options: `--version`, `-v` / `-vv`, `--log-file PATH`.
 - Exit codes: `0` ok, `1` changes found (only for `diff --exit-code`),
-  `2` usage or input error. Errors go to stderr, one clear line, no
-  traceback unless `--debug`.
+  `2` usage or input error, `3` database error, `4` unexpected error,
+  `130` interrupted. Errors go to stderr as one clear line; see 5.1.
 
 ## 10. Excel compatibility
 

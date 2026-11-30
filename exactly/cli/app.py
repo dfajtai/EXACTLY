@@ -1,0 +1,90 @@
+"""Application entry: wires parsing, logging, dispatch and error handling.
+
+This is the only module that decides what the user sees when something goes
+wrong. Lower layers raise exceptions; this module turns them into one clear
+line on stderr plus an exit code.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import platform
+import sys
+from collections.abc import Sequence
+
+from exactly import __version__
+from exactly.cli.exit_codes import (
+    EXIT_INTERNAL,
+    EXIT_INTERRUPTED,
+    EXIT_USAGE,
+    exit_code_for,
+)
+from exactly.cli.parser import build_parser
+from exactly.errors import ExactlyError
+from exactly.logging_setup import configure_logging
+
+logger = logging.getLogger(__name__)
+
+PROGRAM = "exactly"
+
+
+def dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """Run the selected command.
+
+    Args:
+        args: Parsed command line.
+        parser: The parser that produced ``args``, used to show usage.
+
+    Returns:
+        Process exit code.
+    """
+    # No subcommands exist yet: behave like a missing command.
+    parser.print_help()
+    return EXIT_USAGE
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line tool and never let an exception escape.
+
+    Args:
+        argv: Arguments without the program name. Defaults to ``sys.argv[1:]``.
+
+    Returns:
+        Process exit code. ``--help`` and ``--version`` exit through
+        ``SystemExit`` as usual for ``argparse``.
+    """
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    verbosity: int = args.verbose
+
+    try:
+        configure_logging(verbosity, args.log_file)
+        logger.debug(
+            "%s %s, Python %s, %s",
+            PROGRAM,
+            __version__,
+            platform.python_version(),
+            platform.platform(),
+        )
+        return dispatch(args, parser)
+    except ExactlyError as exc:
+        logger.debug("Command failed", exc_info=True)
+        _report(str(exc))
+        return exit_code_for(exc)
+    except KeyboardInterrupt:
+        logger.debug("Interrupted", exc_info=True)
+        _report("Interrupted.")
+        return EXIT_INTERRUPTED
+    except Exception:  # last line of defense: contain bugs, report them below
+        logger.debug("Unexpected error", exc_info=True)
+        _report(
+            "Unexpected error. This is a bug. "
+            "Run again with -vv, or with --log-file PATH, to capture details."
+        )
+        return EXIT_INTERNAL
+
+
+def _report(message: str) -> None:
+    """Print a one-line error message to stderr."""
+    print(f"{PROGRAM}: error: {message}", file=sys.stderr)
