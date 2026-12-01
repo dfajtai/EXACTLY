@@ -6,38 +6,20 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-01
+
 ### Added
 
-- Definitions (M5): a JSON file with the table range, a type
-  (`text`, `integer`, `decimal`, `date`, `datetime`, `boolean`, `mixed`) and a
-  role (`key`, `data`, `ignore`, `exclude`) per column.
-- `exactly define FILE`: suggests a definition from the values (identifier-like
-  numbers become text, a column with the same date in every row is ignored,
-  a single unique column becomes the key) with a reason for each column.
-- `--definition FILE [--table ID]` for `snapshot` and `diff`; `--range A1:AB500`
-  for `define`, `snapshot` and `diff`.
-- Ignored columns are stored but left out of comparisons and of the content
-  hash; excluded columns are not stored. Reports list the ignored columns.
-- Sample definition `sample/hr.definition.json` for the HR sample files.
-- HTML diff report (`diff --format html`, or `--output report.html`): one
-  self-contained page, old values struck through, new values highlighted,
-  added and removed rows coloured.
+- GUI: time chart (`Chart...`): one curve per key for a numeric column over the
+  versions (or average / sum of chosen keys), by file date or version, with key
+  search and quick choices; saves as SVG and CSV.
 
-- Project file (M6): schema version 3 stores the definition with every snapshot
-  (`diff 1 2` uses it to skip ignored columns). Older version 2 files are
-  upgraded by writing commands after a backup.
-- Safe saving: `exactly compact` writes and checks a copy before replacing the
-  file; backups `.bak1` to `.bakN` (`--backups N`, `EXACTLY_BACKUPS`, default 3).
-- Lock file `<project>.lock` for `snapshot` and `compact`; stale locks of dead
-  processes are replaced, `--break-lock` overrides; exit code 5.
-- `exactly export-definition OUTPUT`: writes the stored definition as JSON.
+## [0.1.2] - 2026-12-01
 
-- Catalog and batch mode (M7): `exactly catalog add|list|edit|remove` keeps a
-  list of tracked workbooks (fingerprint, project, definition, note);
-  `exactly update [ID ... | --all] [--dry-run]` snapshots every changed one,
-  `exactly compare ... --output-dir DIR` writes a report per entry. One failing
-  entry does not stop the others; exit code 6 if any failed. Catalog file:
-  `--catalog` / `EXACTLY_CATALOG`, default in the user data folder.
+The graphical interface: from a first editor to a project-centred window with a
+catalog, settings, log and background work.
+
+### Added
 
 - GUI (M8, tkinter): `exactly gui` with a definition editor (preview, sheet and
   range, type and role per column, problems, save/load definition, take
@@ -86,9 +68,42 @@ versioning follows [Semantic Versioning](https://semver.org/).
   versions can be renamed, and the project has a current workbook (state shown
   above the list, checked every 5 seconds, "Update now", "Set current...").
 
-- GUI: time chart (`Chart...`): one curve per key for a numeric column over the
-  versions (or average / sum of chosen keys), by file date or version, with key
-  search and quick choices; saves as SVG and CSV.
+## [0.1.1] - 2026-12-01
+
+Definitions, the project file and the catalog (milestones M5 to M7).
+
+### Added
+
+- Definitions (M5): a JSON file with the table range, a type
+  (`text`, `integer`, `decimal`, `date`, `datetime`, `boolean`, `mixed`) and a
+  role (`key`, `data`, `ignore`, `exclude`) per column.
+- `exactly define FILE`: suggests a definition from the values (identifier-like
+  numbers become text, a column with the same date in every row is ignored,
+  a single unique column becomes the key) with a reason for each column.
+- `--definition FILE [--table ID]` for `snapshot` and `diff`; `--range A1:AB500`
+  for `define`, `snapshot` and `diff`.
+- Ignored columns are stored but left out of comparisons and of the content
+  hash; excluded columns are not stored. Reports list the ignored columns.
+- Sample definition `sample/hr.definition.json` for the HR sample files.
+- HTML diff report (`diff --format html`, or `--output report.html`): one
+  self-contained page, old values struck through, new values highlighted,
+  added and removed rows coloured.
+
+- Project file (M6): schema version 3 stores the definition with every snapshot
+  (`diff 1 2` uses it to skip ignored columns). Older version 2 files are
+  upgraded by writing commands after a backup.
+- Safe saving: `exactly compact` writes and checks a copy before replacing the
+  file; backups `.bak1` to `.bakN` (`--backups N`, `EXACTLY_BACKUPS`, default 3).
+- Lock file `<project>.lock` for `snapshot` and `compact`; stale locks of dead
+  processes are replaced, `--break-lock` overrides; exit code 5.
+- `exactly export-definition OUTPUT`: writes the stored definition as JSON.
+
+- Catalog and batch mode (M7): `exactly catalog add|list|edit|remove` keeps a
+  list of tracked workbooks (fingerprint, project, definition, note);
+  `exactly update [ID ... | --all] [--dry-run]` snapshots every changed one,
+  `exactly compare ... --output-dir DIR` writes a report per entry. One failing
+  entry does not stop the others; exit code 6 if any failed. Catalog file:
+  `--catalog` / `EXACTLY_CATALOG`, default in the user data folder.
 
 ### Changed
 
