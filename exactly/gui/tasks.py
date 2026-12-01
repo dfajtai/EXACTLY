@@ -13,12 +13,13 @@ import time
 import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
+from typing import Callable as TypingCallable  # runtime alias: abc.Callable[...] fails on 3.8
 from typing import Generic, TypeVar
 
 T = TypeVar("T")
 
 #: Report what is being done: a text and, if known, how far (0 to 1).
-Progress = Callable[[str, "float | None"], None]
+Progress = TypingCallable[[str, "float | None"], None]
 
 _POLL_SECONDS = 0.03
 
