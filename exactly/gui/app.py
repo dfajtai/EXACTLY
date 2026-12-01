@@ -18,6 +18,8 @@ from tkinter import filedialog, messagebox, ttk
 from exactly import display_version
 from exactly.domain.definition import TableDef
 from exactly.errors import InputError
+from exactly.gui.catalog import CatalogView
+from exactly.gui.catalog_panel import CatalogPanel
 from exactly.gui.common import STRIPE, TITLE, apply_style, guarded, local_text
 from exactly.gui.dialogs import (
     DEFINITIONS,
@@ -57,18 +59,30 @@ class App:
         root.geometry("1180x720")
         root.minsize(900, 520)
         apply_style(root)
-        self._build_toolbar()
-        self._build_body()
-        self._build_status()
+        self.status = tk.StringVar(value="Ready.")
+        ttk.Label(root, textvariable=self.status, style="Muted.TLabel", padding=(14, 4)).pack(
+            side="bottom", fill="x"
+        )
+        self.tabs = ttk.Notebook(root)
+        self.tabs.pack(fill="both", expand=True)
+        versions = ttk.Frame(self.tabs)
+        catalog = ttk.Frame(self.tabs)
+        self._catalog_tab = catalog
+        self.tabs.add(versions, text="  Versions  ")
+        self.tabs.add(catalog, text="  Catalog  ")
+        self._build_toolbar(versions)
+        self._build_body(versions)
+        self.catalog = CatalogPanel(catalog, CatalogView(), self.status, self._show_project)
+        self.tabs.bind("<<NotebookTabChanged>>", lambda _e: guarded(self._tab_changed)())
         root.bind("<Control-o>", lambda _e: guarded(self.open_project)())
         root.bind("<Control-a>", lambda _e: guarded(self.add_versions)())
         self._show_text(_HINT, "")
 
     # --- construction ------------------------------------------------------
 
-    def _build_toolbar(self) -> None:
+    def _build_toolbar(self, parent: tk.Misc) -> None:
         """Create the row of main buttons."""
-        bar = ttk.Frame(self.root, padding=(14, 12, 14, 6))
+        bar = ttk.Frame(parent, padding=(14, 12, 14, 6))
         bar.pack(fill="x")
         ttk.Button(
             bar, text="Add versions…", style="Accent.TButton", command=guarded(self.add_versions)
@@ -80,9 +94,9 @@ class App:
         self.project_label = ttk.Label(bar, text="No project open", style="Muted.TLabel")
         self.project_label.pack(side="left", padx=12)
 
-    def _build_body(self) -> None:
+    def _build_body(self, parent: tk.Misc) -> None:
         """Create the version list and the changes pane."""
-        panes = ttk.PanedWindow(self.root, orient="horizontal")
+        panes = ttk.PanedWindow(parent, orient="horizontal")
         panes.pack(fill="both", expand=True, padx=14, pady=6)
 
         left = ttk.Frame(panes)
@@ -135,12 +149,15 @@ class App:
         ).pack(side="left")
         panes.add(right, weight=4)
 
-    def _build_status(self) -> None:
-        """Create the status line."""
-        self.status = tk.StringVar(value="Ready.")
-        ttk.Label(self.root, textvariable=self.status, style="Muted.TLabel", padding=(14, 4)).pack(
-            fill="x"
-        )
+    def _tab_changed(self) -> None:
+        """Refresh the catalog when its tab is shown."""
+        if self.tabs.select() == str(self._catalog_tab):
+            self.catalog.refresh()
+
+    def _show_project(self, path: Path) -> None:
+        """Open a project and switch to the versions tab."""
+        self.open_project(path)
+        self.tabs.select(0)
 
     # --- projects ----------------------------------------------------------
 

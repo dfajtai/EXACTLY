@@ -61,6 +61,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
   changes of the selected one; the column editor is a dialog shown when needed
   (always for a new dataset). Cleaner look with larger fonts (built-in themes).
 
+- GUI: Catalog tab (add a workbook with its columns, update all or selected,
+  reports, enable/disable, note, remove, open the project).
+
 ### Changed
 
 - Default project file is `project.exactly` (was `exactly.db`; use `--db`).

@@ -96,7 +96,8 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   column meanings once (the key column is needed) and stores them all. The
   list on the left shows every version, the right side what changed from the
   previous one (or between two selected versions), with the HTML report one
-  click away. Needs tkinter, part of the normal Windows Python installer.
+  click away. The Catalog tab lists tracked workbooks (add, update all or
+  selected, reports, open project). Needs tkinter, part of the normal Windows Python installer.
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
   full log. Run `exactly COMMAND --help` for all options.
 
