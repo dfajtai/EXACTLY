@@ -433,17 +433,21 @@ Prepared:
   report, export-definition, compact, catalog add/update/compare, and a
   locked project (exit code 5). Each step checks its exit code. The shell
   version was run against `python -m exactly` on Linux and passes; the batch
-  version has not been run yet.
+  version was run on Windows against the build and passed (which build, onefile or
+  the `dev-build` folder, was not recorded).
 
 Not verified (needs a Windows machine, this is what M9 still has to prove):
 
-- That Nuitka 2.x builds the program with Python 3.8 on Windows. A Linux
-  build was attempted here but stopped at the missing Python development
-  headers (`python3.8-dev`), so no executable was produced or run.
+- Which build passed the Windows smoke test. A build with Nuitka 2.x and
+  Python 3.8 on Windows succeeded and `smoke_test.bat` passed; whether it was
+  the `--onefile` build of `build.bat` or the folder build of `dev-build.bat`
+  was not recorded. The `--onefile` result has to be confirmed.
 - That the exe starts on Windows 7 SP1, with and without KB2999226 (UCRT),
   and that `smoke_test.bat` passes there.
-- That `exactly gui` works from the exe (it opens a console window next to
-  the GUI; a windowless GUI build would need a second executable).
+- That `exactly gui` works from the exe, with the current window (versions,
+  catalog, settings). It opens a console window next to the GUI; a windowless
+  GUI build would need a second executable. `scripts\windows\run-gui.bat`
+  starts the same window from source without a build.
 - Antivirus behaviour of `--onefile` (fallback: `--standalone`).
 
 Steps: run `install.bat`, `build.bat`, then `smoke_test.bat` on the build
@@ -487,8 +491,8 @@ version used in the release notes.
 | M5 | Definition | A definition (table range, column types, key, ignored columns) can be inferred, saved as JSON and used by `snapshot` and `diff`. See section 15. **Done** (stored definition: M6; per-column tolerance and case options: later). |
 | M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. **Done** (see 15.5.3). |
 | M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. **Done** (see 16.7). |
-| M8 | GUI | Definition editor, catalog and report viewer on top of the same services (tkinter). See section 15.6. **Done** for editor and project browser (see 15.6.1); catalog screen later. |
-| M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). **Prepared, not done**: build and smoke scripts exist; the Windows build and the Windows 7 test still have to be run (see 11.1). |
+| M8 | GUI | Versions, catalog, definition editor, settings and report viewer on top of the same services (tkinter). See section 15.6. **Done** (see 15.6.1 and 16.8); Windows not yet tried. |
+| M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). **Partly done**: the Windows build and smoke test passed; the `--onefile` result and the Windows 7 SP1 test are still open (see 11.1). |
 
 ## 14. Risks and open questions
 
@@ -759,38 +763,54 @@ something longer than one transaction is going on.
 - **Layering:** a `gui` package next to `cli`, both calling `services`. No
   logic in widgets: type suggestion, definition validation and conversion
   live in `domain` and `services`, tested without a display.
-- **Screens:**
-  1. Open a workbook; choose sheet and range on a preview grid (first rows),
-     with header row selection.
-  2. Column table: name, suggested type with reason and samples, type and
-     role dropdowns, key marker; problems (unconvertible cells) shown inline.
-  3. Save the definition; take a snapshot; pick two snapshots and show the
-     HTML report (section 9, M4) in the system browser.
+- **Screens** (as built, see 15.6.1): a *Versions* tab (the versions of a
+  project and what changed in each), a *Catalog* tab (index of projects and the
+  workbooks tracked in them, section 16.8) and two dialogs: the column
+  editor (sheet, range, type and role per column on a preview) and the list
+  for adding many versions at once. A *Settings* dialog holds general
+  behaviour.
 - The CLI stays complete; the GUI is a convenience, not the only way in.
 
-### 15.6.1 What M8 implements
+### 15.6.1 What the GUI implements
 
-`exactly gui [FILE] [--project PATH]` opens one window with two tabs.
+`exactly gui [FILE] [--project PATH]` opens one window. The first design
+(a "Definition" tab and a "Project" tab) was replaced after trying it: it
+asked the user to open the editor by hand and handled one file at a time. The
+current design is built around the project.
 
-- **Definition**: open a workbook, pick sheet, header row and range
-  (Reload), see the first 15 rows, edit type and role per column in a table
-  (with the reason and samples of the suggestion), see values that do not fit
-  inline, load or save a definition file, take a snapshot into a project.
-  Types and roles already chosen survive a layout change (matched by column
-  name). A snapshot needs at least one `key` column.
-- **Project**: open a project, list all snapshots; select one (compared with
-  the previous) or two of one dataset and open the HTML report in the system
-  browser; export the definition stored with a snapshot.
-- Layering as designed: `gui/editor.py` and `gui/project.py` hold state and
-  call the services and need no display (tested); `gui/app.py` is only
-  widgets and event wiring. Errors become message boxes, never a crash.
+- **Versions tab.** *Add versions...* takes any number of workbooks, orders
+  them by the date each file was saved and labels them with that date (the
+  time is added for files of the same day, or always via Settings). The order,
+  labels and dataset name can be changed in the list before storing. The
+  columns dialog (sheet, header row, range, type and role per column with the
+  reason and samples of each suggestion, values that do not fit, preview) opens
+  for a new dataset and on request ("Check the columns first") for an existing
+  one; the key column must be chosen (*Use as key*). *Definition...* changes the
+  definition for the next versions of a dataset (kept while the program runs).
+  The list shows every stored version; the right side shows what changed in the
+  selected one compared with the previous, or between two selected versions,
+  with the HTML report opened in the browser or saved. A stored definition can
+  be exported. One bad file does not stop the others; the result is
+  summarized.
+- **Catalog tab and Settings.** See 16.8.
+- **Layering.** `gui/editor.py`, `gui/project.py`, `gui/workflow.py` (ordering,
+  labels, storing a batch) and `gui/catalog.py` hold state and call the
+  services; they need no display and are tested. `gui/app.py`,
+  `gui/dialogs.py`, `gui/catalog_panel.py` and `gui/settings_dialog.py` are
+  only widgets and event wiring. Errors become message boxes, never a crash.
+- **Look.** Only built-in ttk themes (`vista` on Windows, `clam` elsewhere),
+  larger fonts and row heights. A theme package was not used: it would add
+  data files to the Nuitka build, which is a risk on Windows 7. Dialog
+  buttons are laid out first so they stay visible on small screens.
 - `tkinter` is imported lazily; without it (or without a display) the
   command stops with an error and the rest of the program is unaffected.
-- Not done: catalog screen (use `exactly catalog`), a lock held for the whole
-  GUI session (snapshots take the normal short lock), confirmation for
-  `exclude`, editing several tables of one definition. The window was
-  smoke-tested under Python 3.10 / Tk 8.6 on Linux; the Python 3.8 test
-  environment has no tkinter, so Windows 7 is untested.
+- **Not done:** a lock held for the whole GUI session (writes take the normal
+  short lock), confirmation for `exclude`, editing several tables of one
+  definition, drag and drop, showing the history of one row or the stored file
+  properties, compacting and restoring backups from the window, a windowless
+  executable, a translated interface (English only). The window has been
+  tried under Python 3.10 / Tk 8.6 on Linux; the Python 3.8 test environment
+  there has no tkinter, and nothing has been seen on Windows yet.
 
 ### 15.7 Decisions and open points
 
@@ -894,9 +914,11 @@ exactly compare [ID ... | --all] [--output-dir DIR]
 
 ### 16.6 Open points
 
-- A project may collect several workbooks (for example one per month); the
-  entry then names the table, and the project name keeps them together. The
-  GUI flow for this is not designed yet.
+- A project collects the versions of a dataset, usually from several files
+  (for example one per month). In the window these are added together, ordered
+  by file date (15.6.1); the catalog tracks the newest workbook of a batch
+  (16.8). Tracking several workbooks of one dataset, or several datasets
+  per tracked workbook, is not designed yet.
 - Whether the catalog should store per-entry options that override the
   definition (probably not: the definition is the single place for that).
 - Network shares and files kept open by Excel (shared reads can fail on

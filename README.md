@@ -7,9 +7,11 @@ after the fact: feed EXACTLY successive versions of a workbook and it tells
 you which rows were added, removed or modified, cell by cell, and keeps a
 history you can query years later.
 
-> Status: **planning**. No code yet. See [ARCHITECTURE.md](ARCHITECTURE.md)
-> for the design and the milestone list, and [CHANGELOG.md](CHANGELOG.md)
-> for what has changed.
+> Status: **proof of concept**. The command line tool and a tkinter window
+> work (milestones M0 to M8, tested on Linux with Python 3.8). The Windows
+> executable is built by `scripts\windows\build.bat`; its test on Windows 7
+> is still open (M9). See [ARCHITECTURE.md](ARCHITECTURE.md) for the design
+> and the milestone list, and [CHANGELOG.md](CHANGELOG.md) for what has changed.
 
 ## Goals (MVP)
 
@@ -23,7 +25,8 @@ history you can query years later.
 
 ## Non-goals (for now)
 
-- No GUI. A command line tool is enough to prove the idea.
+- The window (`exactly gui`) is a convenience on top of the same services;
+  the command line stays complete and is what scheduled runs use.
 - No live Excel integration (no COM, no add-in, no macros).
 - No `.xls` (BIFF) files, only `.xlsx` / `.xlsm`.
 - No formula tracking, only the cached values Excel stored in the file.
