@@ -109,7 +109,10 @@ python -m nuitka --onefile --assume-yes-for-downloads --output-dir=dist exactly
 ```
 
 `scripts\windows\build.bat` does this (with the GUI plugin and version
-information). `scripts\windows\dev-build.bat` is a faster build for development (a folder
+information). If the sources are on a network drive, run `scripts\windows\local-copy.bat`
+first (copies to `C:\EXACTLY`) and build there; builds on network drives are
+very slow.
+`scripts\windows\dev-build.bat` is a faster build for development (a folder
 instead of one exe, `dist-dev\exactly.dist\exactly.exe`; not for releases).
 Check the result with `scripts\windows\smoke_test.bat`, also on
 the target machine. See [ARCHITECTURE.md](ARCHITECTURE.md#packaging) for
