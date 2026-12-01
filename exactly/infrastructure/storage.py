@@ -392,6 +392,48 @@ class SnapshotStore:
         return Table(columns=info.columns, rows=tuple(decode(row[0]) for row in rows))
 
     @translated
+    def column_by_key(self, dataset: str, seq: int, column: str) -> dict[Key, CellValue]:
+        """Return one column of a snapshot as ``{key: value}``.
+
+        Rows whose key is empty are left out; of rows with the same key the
+        last one counts. Only the wanted cell is kept, so this is cheap in
+        memory even for large snapshots.
+
+        Raises:
+            InputError: If the snapshot or column does not exist.
+        """
+        info = self.get_snapshot(dataset, seq)
+        if column not in info.columns:
+            raise InputError(f"Snapshot #{seq} of '{dataset}' has no column '{column}'.")
+        position = info.columns.index(column)
+        cursor = self._conn.execute(
+            "SELECT r.row_key, r.cells FROM snapshot_row r "
+            "JOIN snapshot s ON s.id = r.snapshot_id "
+            "JOIN dataset d ON d.id = s.dataset_id "
+            "WHERE d.name = ? AND s.seq = ? ORDER BY r.row_no",
+            (dataset, seq),
+        )
+        values: dict[Key, CellValue] = {}
+        for row_key, cells in cursor:
+            key = decode(row_key)
+            if any(part is None or part == "" for part in key):
+                continue
+            values[key] = decode(cells)[position]
+        return values
+
+    @translated
+    def sample_rows(self, dataset: str, seq: int, count: int) -> list[tuple[CellValue, ...]]:
+        """Return the first ``count`` rows of a snapshot, in file order."""
+        rows = self._conn.execute(
+            "SELECT r.cells FROM snapshot_row r "
+            "JOIN snapshot s ON s.id = r.snapshot_id "
+            "JOIN dataset d ON d.id = s.dataset_id "
+            "WHERE d.name = ? AND s.seq = ? ORDER BY r.row_no LIMIT ?",
+            (dataset, seq, count),
+        ).fetchall()
+        return [decode(row[0]) for row in rows]
+
+    @translated
     def definition_json(self, dataset: str, seq: int) -> str | None:
         """Return the definition a snapshot was taken with, as JSON text.
 

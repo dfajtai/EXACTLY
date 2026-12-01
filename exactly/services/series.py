@@ -1,0 +1,155 @@
+"""Use case: the values of one column over all versions, per row key.
+
+This is the data behind the time chart: for every key (for example every
+person) the value of a chosen numeric column in each stored version.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from exactly.domain.models import CellValue
+from exactly.errors import InputError
+from exactly.infrastructure.storage import SnapshotStore
+
+logger = logging.getLogger(__name__)
+
+_SAMPLE_ROWS = 300
+_NUMERIC_SHARE = 0.8
+
+
+@dataclass(frozen=True)
+class VersionPoint:
+    """One stored version on the time axis.
+
+    Attributes:
+        seq: Snapshot number.
+        label: The version's name, if it has one.
+        when: Local time the workbook was saved (falls back to the time the
+            snapshot was stored).
+    """
+
+    seq: int
+    label: str | None
+    when: datetime
+
+
+@dataclass(frozen=True)
+class KeySeries:
+    """The values of one key over all versions.
+
+    Attributes:
+        key: The key values as text, for example ``A0000001`` or ``Smith / 2``.
+        values: One value per version (same order as ``SeriesData.versions``);
+            ``None`` where the key is absent or the cell is not a number.
+    """
+
+    key: str
+    values: tuple[float | None, ...]
+
+
+@dataclass(frozen=True)
+class SeriesData:
+    """Everything the chart needs.
+
+    Attributes:
+        dataset: Dataset name.
+        column: The charted column.
+        key_columns: The key column names.
+        versions: The versions in order.
+        series: One entry per key that appears in any version.
+    """
+
+    dataset: str
+    column: str
+    key_columns: tuple[str, ...]
+    versions: tuple[VersionPoint, ...]
+    series: tuple[KeySeries, ...]
+
+
+def numeric_columns(db_path: Path, dataset: str | None = None) -> list[str]:
+    """Columns of a dataset that hold numbers (judged on the newest version).
+
+    The key columns are left out.
+
+    Raises:
+        InputError: If the dataset does not exist or has no snapshots.
+        StorageError: If the project cannot be read.
+    """
+    with SnapshotStore(db_path) as store:
+        name = store.resolve_dataset(dataset)
+        snapshots = store.list_snapshots(name)
+        if not snapshots:
+            raise InputError(f"Dataset '{name}' has no snapshots.")
+        newest = snapshots[-1]
+        keys = set(store.key_columns(name) or ())
+        sample = store.sample_rows(name, newest.seq, _SAMPLE_ROWS)
+    found = []
+    for position, column in enumerate(newest.columns):
+        if column in keys:
+            continue
+        values = [row[position] for row in sample if row[position] not in (None, "")]
+        numbers = [v for v in values if _number(v) is not None]
+        if numbers and len(numbers) >= _NUMERIC_SHARE * len(values):
+            found.append(column)
+    return found
+
+
+def collect_series(db_path: Path, dataset: str | None, column: str) -> SeriesData:
+    """Read one column over all versions of a dataset.
+
+    Raises:
+        InputError: If the dataset or column does not exist, or there are no
+            snapshots.
+        StorageError: If the project cannot be read.
+    """
+    with SnapshotStore(db_path) as store:
+        name = store.resolve_dataset(dataset)
+        keys = store.key_columns(name) or ()
+        infos = [i for i in store.list_snapshots(name) if column in i.columns]
+        if not infos:
+            raise InputError(f"No version of '{name}' has a column '{column}'.")
+        versions = tuple(
+            VersionPoint(i.seq, i.label, _when(i.source.modified_at, i.taken_at)) for i in infos
+        )
+        per_version = [store.column_by_key(name, i.seq, column) for i in infos]
+    order: dict[tuple[CellValue, ...], None] = {}
+    for values in per_version:
+        for key in values:
+            order.setdefault(key, None)
+    series = tuple(
+        KeySeries(
+            _key_text(key),
+            tuple(_number(values.get(key)) for values in per_version),
+        )
+        for key in order
+    )
+    logger.debug("Collected %d series of '%s' over %d versions", len(series), column, len(infos))
+    return SeriesData(name, column, tuple(keys), versions, series)
+
+
+def _number(value: CellValue) -> float | None:
+    """The value as a number, or ``None`` if it is not one (booleans are not numbers)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _key_text(key: tuple[CellValue, ...]) -> str:
+    """A key as readable text."""
+    return " / ".join(str(part) for part in key)
+
+
+def _when(modified_at: str | None, taken_at: str) -> datetime:
+    """Local time of a version: when the workbook was saved, else when it was stored."""
+    from datetime import timezone
+
+    text = modified_at or taken_at
+    try:
+        moment = datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return datetime.now()
+    return moment.astimezone().replace(tzinfo=None)

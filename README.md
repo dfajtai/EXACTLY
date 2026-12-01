@@ -105,7 +105,8 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   you open them or add versions) with the workbooks tracked in each: "Check and
   update" stores a version for every changed one, "Make reports" writes the
   latest changes. "Settings..." sets the catalog location, backups and more
-  (`settings.json` in `%APPDATA%\EXACTLY`). Needs tkinter, part of the normal Windows Python installer.
+  (`settings.json` in `%APPDATA%\EXACTLY`). *Chart...* draws a numeric column over the
+  versions, one curve per key (SVG and CSV export). Needs tkinter, part of the normal Windows Python installer.
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
   full log. Run `exactly COMMAND --help` for all options.
 

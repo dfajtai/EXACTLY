@@ -1,0 +1,318 @@
+"""The time chart window: one curve per key for a chosen column over the versions."""
+
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Callable
+from pathlib import Path
+from tkinter import filedialog, ttk
+
+from exactly.gui import chart
+from exactly.gui.common import TITLE, fit, guarded
+from exactly.gui.tasks import run_blocking
+from exactly.services.series import SeriesData
+
+_LEGEND_LIMIT = 12
+_TOP = 10
+
+
+class ChartDialog:
+    """Choose a column and the keys to follow, and see them over time."""
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        dataset: str,
+        columns: list[str],
+        load: Callable[[str], SeriesData],
+    ) -> None:
+        """Build and show the window (it stays open next to the main window).
+
+        Args:
+            parent: Window the chart belongs to.
+            dataset: Dataset name, for the title.
+            columns: The numeric columns that can be charted.
+            load: Reads the series of a column (slow; called on a helper thread).
+        """
+        self._load = load
+        self._parent = parent
+        self.data: SeriesData | None = None
+        self._chosen: set[str] = set()
+        self._shown: list[str] = []
+        self._scene: chart.Scene | None = None
+        self._redraw_job: str | None = None
+
+        win = tk.Toplevel(parent)
+        self.window = win
+        win.title(f"{TITLE}: chart of {dataset}")
+        fit(win, 1180, 720)
+        win.minsize(820, 520)
+        win.transient(parent.winfo_toplevel())
+
+        buttons = ttk.Frame(win, padding=(14, 6, 14, 10))
+        buttons.pack(side="bottom", fill="x")
+        ttk.Button(buttons, text="Close", command=win.destroy).pack(side="right")
+        ttk.Button(buttons, text="Save as SVG…", command=guarded(self.save_svg)).pack(side="left")
+        ttk.Button(buttons, text="Save data as CSV…", command=guarded(self.save_csv)).pack(
+            side="left", padx=6
+        )
+        self.info = tk.StringVar(value="")
+        ttk.Label(buttons, textvariable=self.info, style="Muted.TLabel").pack(side="left", padx=12)
+
+        side = ttk.Frame(win, padding=(14, 12, 6, 0), width=290)
+        side.pack(side="left", fill="y")
+        side.pack_propagate(False)
+        ttk.Label(side, text="Variable", style="Bold.TLabel").pack(anchor="w")
+        self.column_var = tk.StringVar(value=columns[0])
+        box = ttk.Combobox(
+            side, textvariable=self.column_var, values=columns, state="readonly", width=28
+        )
+        box.pack(fill="x", pady=(2, 10))
+        box.bind("<<ComboboxSelected>>", lambda _e: guarded(self._reload)())
+
+        ttk.Label(side, text="Time axis", style="Bold.TLabel").pack(anchor="w")
+        self.x_var = tk.StringVar(value=chart.BY_DATE)
+        for text, value in (
+            ("By the date files were saved", chart.BY_DATE),
+            ("By version", chart.BY_VERSION),
+        ):
+            ttk.Radiobutton(
+                side, text=text, value=value, variable=self.x_var, command=self._redraw
+            ).pack(anchor="w")
+        ttk.Label(side, text="Curves", style="Bold.TLabel").pack(anchor="w", pady=(10, 0))
+        self.mode_var = tk.StringVar(value=chart.PER_KEY)
+        for text, value in (
+            ("One per key", chart.PER_KEY),
+            ("Average of the chosen keys", chart.AVERAGE),
+            ("Sum of the chosen keys", chart.TOTAL),
+        ):
+            ttk.Radiobutton(
+                side, text=text, value=value, variable=self.mode_var, command=self._redraw
+            ).pack(anchor="w")
+
+        ttk.Label(side, text="Keys", style="Bold.TLabel").pack(anchor="w", pady=(10, 0))
+        self.search_var = tk.StringVar()
+        search = ttk.Entry(side, textvariable=self.search_var)
+        search.pack(fill="x", pady=(2, 4))
+        search.bind("<KeyRelease>", lambda _e: self._fill_keys())
+        quick = ttk.Frame(side)
+        quick.pack(fill="x")
+        for number, (text, action) in enumerate(
+            (
+                ("Biggest changes", self._pick_movers),
+                ("Changed", self._pick_changed),
+                ("All shown", self._pick_all),
+                ("None", self._pick_none),
+            )
+        ):
+            ttk.Button(quick, text=text, command=guarded(action)).grid(
+                row=number // 2, column=number % 2, sticky="ew", padx=(0, 4), pady=(0, 4)
+            )
+        quick.columnconfigure((0, 1), weight=1)
+        list_frame = ttk.Frame(side)
+        list_frame.pack(fill="both", expand=True, pady=(0, 8))
+        self.keys = tk.Listbox(
+            list_frame,
+            selectmode="extended",
+            exportselection=False,
+            background="#ffffff",
+            foreground="#111827",
+            selectbackground="#2563eb",
+            selectforeground="#ffffff",
+            activestyle="none",
+            highlightthickness=0,
+        )
+        scroll = ttk.Scrollbar(list_frame, orient="vertical", command=self.keys.yview)
+        self.keys.configure(yscrollcommand=scroll.set)
+        self.keys.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        self.keys.bind("<<ListboxSelect>>", lambda _e: self._selection_changed())
+
+        self.canvas = tk.Canvas(win, background="#ffffff", highlightthickness=0)
+        self.canvas.pack(side="left", fill="both", expand=True, padx=(0, 14), pady=12)
+        self.canvas.bind("<Configure>", lambda _e: self._later())
+        self.canvas.bind("<Motion>", self._hover)
+        self.canvas.bind("<Leave>", lambda _e: self._describe())
+        win.bind("<Escape>", lambda _e: win.destroy())
+
+        guarded(self._reload)()
+
+    # --- data --------------------------------------------------------------
+
+    def _reload(self) -> None:
+        """Read the chosen column over all versions and pick the keys to start with."""
+        column = self.column_var.get()
+        self.data = run_blocking(
+            self._parent, f"Reading {column} of every version", lambda _p: self._load(column)
+        )
+        self._chosen = set(chart.movers(self.data, _TOP)) or {
+            s.key for s in self.data.series[:_TOP]
+        }
+        self.search_var.set("")
+        self._fill_keys()
+        self._redraw()
+
+    def _fill_keys(self) -> None:
+        """List the keys that match the search; keep the chosen ones selected."""
+        data = self.data
+        if data is None:
+            return
+        needle = self.search_var.get().strip().lower()
+        self._shown = [s.key for s in data.series if not needle or needle in s.key.lower()]
+        self.keys.delete(0, "end")
+        for key in self._shown:
+            self.keys.insert("end", key)
+        for index, key in enumerate(self._shown):
+            if key in self._chosen:
+                self.keys.selection_set(index)
+
+    def _selection_changed(self) -> None:
+        """Take the listbox selection as the chosen keys (of those shown)."""
+        picked = {self._shown[i] for i in self.keys.curselection()}  # type: ignore[no-untyped-call]
+        self._chosen = (self._chosen - set(self._shown)) | picked
+        self._redraw()
+
+    def _pick(self, keys: list[str]) -> None:
+        """Choose exactly these keys."""
+        self._chosen = set(keys)
+        self._fill_keys()
+        self._redraw()
+
+    def _pick_movers(self) -> None:
+        """Choose the keys whose value moved most."""
+        if self.data is not None:
+            self._pick(chart.movers(self.data, _TOP))
+
+    def _pick_changed(self) -> None:
+        """Choose every key whose value changed at least once."""
+        if self.data is not None:
+            self._pick(chart.changed_keys(self.data))
+
+    def _pick_all(self) -> None:
+        """Choose every key in the list."""
+        self._pick(list(self._shown))
+
+    def _pick_none(self) -> None:
+        """Choose nothing."""
+        self._pick([])
+
+    # --- drawing -----------------------------------------------------------
+
+    def _lines(self) -> list[chart.Line]:
+        """The curves for the current choices."""
+        if self.data is None:
+            return []
+        return chart.make_lines(self.data, sorted(self._chosen), self.mode_var.get())
+
+    def _later(self) -> None:
+        """Redraw shortly after the window was resized (not on every pixel)."""
+        if self._redraw_job is not None:
+            self.canvas.after_cancel(self._redraw_job)
+        self._redraw_job = self.canvas.after(80, self._redraw)
+
+    def _redraw(self) -> None:
+        """Draw the chart."""
+        self._redraw_job = None
+        canvas = self.canvas
+        canvas.delete("all")
+        data = self.data
+        if data is None:
+            return
+        width, height = max(canvas.winfo_width(), 320), max(canvas.winfo_height(), 240)
+        lines = self._lines()
+        scene = chart.build_scene(data, lines, self.x_var.get(), width, height)
+        self._scene = scene
+        left, top, right, bottom = scene.plot
+        for y, text in scene.y_ticks:
+            canvas.create_line(left, y, right, y, fill="#e5e7eb")
+            canvas.create_text(left - 6, y, text=text, anchor="e", fill="#374151")
+        for x, text in scene.x_ticks:
+            canvas.create_line(x, bottom, x, bottom + 4, fill="#9ca3af")
+            canvas.create_text(x, bottom + 16, text=text, anchor="n", fill="#374151")
+        canvas.create_rectangle(left, top, right, bottom, outline="#9ca3af")
+        canvas.create_text(
+            8,
+            4,
+            text=scene.y_label,
+            anchor="nw",
+            fill="#111827",
+            font=("TkDefaultFont", 10, "bold"),
+        )
+        for line in scene.lines:
+            for segment in line.segments:
+                if len(segment) > 1:
+                    flat = [c for point in segment for c in point]
+                    canvas.create_line(*flat, fill=line.colour, width=2)
+            for x, y, _index, _value in line.points:
+                canvas.create_oval(
+                    x - 3, y - 3, x + 3, y + 3, fill=line.colour, outline=line.colour
+                )
+        if len(scene.lines) <= _LEGEND_LIMIT:
+            for number, line in enumerate(scene.lines):
+                y = top + 8 + number * 16
+                canvas.create_rectangle(
+                    right - 150, y - 4, right - 138, y + 4, fill=line.colour, outline=line.colour
+                )
+                canvas.create_text(right - 132, y, text=line.label[:22], anchor="w", fill="#374151")
+        self._describe()
+
+    def _describe(self) -> None:
+        """Say what is shown (when the mouse is not over a point)."""
+        data = self.data
+        if data is None:
+            return
+        shown = len(self._lines())
+        note = f" (only the first {chart.MAX_LINES} are drawn)" if shown > chart.MAX_LINES else ""
+        self.info.set(
+            f"{shown} curve(s) of {len(data.series)} keys over {len(data.versions)} versions{note}"
+        )
+
+    def _hover(self, event: tk.Event) -> None:  # type: ignore[type-arg]
+        """Show the value of the point nearest to the mouse."""
+        scene, data = self._scene, self.data
+        if scene is None or data is None:
+            return
+        best: tuple[float, str] | None = None
+        for line in scene.lines:
+            for x, y, index, value in line.points:
+                distance = (x - event.x) ** 2 + (y - event.y) ** 2
+                if distance <= 144 and (best is None or distance < best[0]):
+                    version = data.versions[index]
+                    text = version.label or version.when.strftime("%Y-%m-%d")
+                    best = (distance, f"{line.label}  ·  {text}  ·  {chart.format_number(value)}")
+        if best is not None:
+            self.info.set(best[1])
+        else:
+            self._describe()
+
+    # --- saving ------------------------------------------------------------
+
+    def save_svg(self) -> None:
+        """Save the chart as an SVG picture."""
+        if self.data is None:
+            return
+        chosen = filedialog.asksaveasfilename(
+            parent=self.window,
+            title="Save chart",
+            defaultextension=".svg",
+            initialfile=f"{self.data.dataset}-{self.data.column}.svg",
+            filetypes=[("SVG picture", "*.svg")],
+        )
+        if chosen:
+            scene = chart.build_scene(self.data, self._lines(), self.x_var.get(), 1000, 600)
+            Path(chosen).write_text(chart.to_svg(scene), encoding="utf-8")
+
+    def save_csv(self) -> None:
+        """Save the values of the shown curves as a CSV file."""
+        if self.data is None:
+            return
+        chosen = filedialog.asksaveasfilename(
+            parent=self.window,
+            title="Save data",
+            defaultextension=".csv",
+            initialfile=f"{self.data.dataset}-{self.data.column}.csv",
+            filetypes=[("CSV", "*.csv")],
+        )
+        if chosen:
+            with open(chosen, "w", encoding="utf-8-sig", newline="") as handle:
+                handle.write(chart.to_csv(self.data, self._lines()))

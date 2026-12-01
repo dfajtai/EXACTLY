@@ -86,6 +86,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
   versions can be renamed, and the project has a current workbook (state shown
   above the list, checked every 5 seconds, "Update now", "Set current...").
 
+- GUI: time chart (`Chart...`): one curve per key for a numeric column over the
+  versions (or average / sum of chosen keys), by file date or version, with key
+  search and quick choices; saves as SVG and CSV.
+
 ### Changed
 
 - Default project file is `project.exactly` (was `exactly.db`; use `--db`).

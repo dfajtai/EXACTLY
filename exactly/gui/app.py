@@ -22,6 +22,7 @@ from exactly.gui.catalog import ProjectIndex
 from exactly.gui.catalog_panel import CatalogPanel
 from exactly.gui.changes import build_model
 from exactly.gui.changes_dialog import ChangesDialog
+from exactly.gui.chart_dialog import ChartDialog
 from exactly.gui.common import STRIPE, TITLE, apply_style, guarded, local_text
 from exactly.gui.dialogs import (
     DEFINITIONS,
@@ -41,6 +42,7 @@ from exactly.infrastructure.catalog import default_catalog_path
 from exactly.infrastructure.reporting import format_text
 from exactly.infrastructure.settings import load_settings, save_settings
 from exactly.services.project import rename_snapshot, save_table_definition
+from exactly.services.series import collect_series, numeric_columns
 
 logger = logging.getLogger(__name__)
 
@@ -238,9 +240,10 @@ class App:
             command=guarded(self.show_changes),
         ).pack(side="left")
         ttk.Button(buttons, text="Rename…", command=guarded(self.rename)).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Chart…", command=guarded(self.open_chart)).pack(side="left")
         ttk.Button(
             buttons, text="Export definition…", command=guarded(self.export_definition)
-        ).pack(side="left")
+        ).pack(side="left", padx=6)
         ttk.Label(
             buttons,
             text="Double-click a version to see what changed in it.",
@@ -557,6 +560,21 @@ class App:
             )
 
         ChangesDialog(self.root, heading, model, text_report, self.show_report, self.save_report)
+
+    def open_chart(self) -> None:
+        """Open the time chart of a numeric column of the selected dataset."""
+        project = self.project.path
+        dataset = self._current_dataset()
+        if project is None or dataset is None:
+            raise InputError("Open a project and select a version of the dataset first.")
+        columns = run_blocking(
+            self.root, "Looking for numeric columns", lambda _p: numeric_columns(project, dataset)
+        )
+        if not columns:
+            raise InputError(f"'{dataset}' has no numeric column to chart.")
+        ChartDialog(
+            self.root, dataset, columns, lambda column: collect_series(project, dataset, column)
+        )
 
     def rename(self) -> None:
         """Give the selected version another name."""

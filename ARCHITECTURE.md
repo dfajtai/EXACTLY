@@ -809,6 +809,19 @@ current design is built around the project.
   (*Show changes*, or a double-click) so they take no room otherwise. *Rename*
   gives a stored version another name (only the label changes). The newest
   version of each dataset is marked as the current one.
+- **Chart.** *Chart...* opens a time chart of one numeric column of the
+  selected dataset: the value of every key (for example every person) in every
+  version, one curve per key, or the average or sum of the chosen keys. The x
+  axis is the date the workbooks were saved, or just the version number. Keys
+  are chosen from a searchable list (*Biggest changes*, *Changed*, *All shown*,
+  *None*; the ten that moved most are chosen at the start); at most 200 curves
+  are drawn, legend up to 12, and the value under the mouse is shown. The chart
+  can be saved as SVG (no extra library; the same scene as on screen) and its
+  numbers as CSV. The data comes from `services/series.py` (only the one cell
+  per row is read, so it is cheap on large snapshots), the geometry from
+  `gui/chart.py`, both without widgets; only numbers count (text, empty cells and
+  booleans leave a gap in the curve). No plotting library is used: matplotlib
+  would add tens of megabytes to the Windows 7 build.
 - **Current workbook.** Above the list: the workbook you keep working in for
   the selected dataset (the dataset's tracked catalog entry, section 16.8) with
   its state (up to date, changed, missing), checked every 5 seconds while the
