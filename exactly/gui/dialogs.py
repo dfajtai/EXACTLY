@@ -26,6 +26,13 @@ def _modal(window: tk.Toplevel, parent: tk.Misc) -> None:
     window.wait_window()
 
 
+def _fit(window: tk.Toplevel, width: int, height: int) -> None:
+    """Size a dialog, but never larger than the screen (buttons must stay visible)."""
+    width = min(width, window.winfo_screenwidth() - 40)
+    height = min(height, window.winfo_screenheight() - 120)
+    window.geometry(f"{width}x{height}")
+
+
 class DefinitionDialog:
     """Check or change what each column of the workbook means."""
 
@@ -42,11 +49,26 @@ class DefinitionDialog:
         win = tk.Toplevel(parent)
         self.window = win
         win.title(f"Columns of {name}")
-        win.geometry("980x720")
-        win.minsize(760, 560)
+        _fit(win, 980, 720)
+        win.minsize(640, 420)
         body = ttk.Frame(win, padding=14)
         body.pack(fill="both", expand=True)
 
+        buttons = ttk.Frame(body)
+        buttons.pack(side="bottom", fill="x", pady=(10, 0))
+        ttk.Button(buttons, text="Load definition file…", command=guarded(self._load)).pack(
+            side="left"
+        )
+        ttk.Button(buttons, text="Save definition file…", command=guarded(self._save)).pack(
+            side="left", padx=6
+        )
+        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="right")
+        ttk.Button(
+            buttons,
+            text="Use this definition",
+            style="Accent.TButton",
+            command=guarded(self._accept),
+        ).pack(side="right", padx=6)
         ttk.Label(body, text="What does each column mean?", style="Title.TLabel").pack(anchor="w")
         ttk.Label(
             body,
@@ -141,18 +163,6 @@ class DefinitionDialog:
         self.preview_frame = ttk.Frame(body, height=150)
         self.preview_frame.pack(fill="both", expand=True)
 
-        buttons = ttk.Frame(body)
-        buttons.pack(fill="x", pady=(10, 0))
-        ttk.Button(buttons, text="Load definition file…", command=guarded(self._load)).pack(
-            side="left"
-        )
-        ttk.Button(buttons, text="Save definition file…", command=guarded(self._save)).pack(
-            side="left", padx=6
-        )
-        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="right")
-        ttk.Button(buttons, text="OK", style="Accent.TButton", command=guarded(self._accept)).pack(
-            side="right", padx=6
-        )
         win.bind("<Escape>", lambda _e: win.destroy())
 
         self._refresh()
@@ -314,10 +324,16 @@ class AddVersionsDialog:
         win = tk.Toplevel(parent)
         self.window = win
         win.title("Add versions")
-        win.geometry("860x560")
-        win.minsize(680, 420)
+        _fit(win, 860, 560)
+        win.minsize(620, 380)
         body = ttk.Frame(win, padding=14)
         body.pack(fill="both", expand=True)
+        buttons = ttk.Frame(body)
+        buttons.pack(side="bottom", fill="x", pady=(12, 0))
+        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="right")
+        ttk.Button(
+            buttons, text="Store versions", style="Accent.TButton", command=guarded(self._accept)
+        ).pack(side="right", padx=6)
         ttk.Label(body, text="Add versions to the project", style="Title.TLabel").pack(anchor="w")
         ttk.Label(
             body,
@@ -378,12 +394,6 @@ class AddVersionsDialog:
             side="left", padx=12
         )
 
-        buttons = ttk.Frame(body)
-        buttons.pack(fill="x", pady=(12, 0))
-        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="right")
-        ttk.Button(
-            buttons, text="Store versions", style="Accent.TButton", command=guarded(self._accept)
-        ).pack(side="right", padx=6)
         win.bind("<Escape>", lambda _e: win.destroy())
 
         self._fill()

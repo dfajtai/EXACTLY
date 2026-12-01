@@ -16,6 +16,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from exactly import display_version
+from exactly.domain.definition import TableDef
 from exactly.errors import InputError
 from exactly.gui.common import STRIPE, TITLE, apply_style, guarded, local_text
 from exactly.gui.dialogs import (
@@ -51,6 +52,7 @@ class App:
         self.root = root
         self.project = ProjectView()
         self._rows: list[tuple[str, int]] = []
+        self._pending: dict[str, TableDef] = {}
         root.title(f"{TITLE} {display_version()}")
         root.geometry("1180x720")
         root.minsize(900, 520)
@@ -74,6 +76,7 @@ class App:
         ttk.Button(bar, text="Open project…", command=guarded(self.open_project)).pack(
             side="left", padx=8
         )
+        ttk.Button(bar, text="Definition…", command=guarded(self.edit_definition)).pack(side="left")
         self.project_label = ttk.Label(bar, text="No project open", style="Muted.TLabel")
         self.project_label.pack(side="left", padx=12)
 
@@ -241,8 +244,8 @@ class App:
         editor = DefinitionEditor()
         editor.open_workbook(first)
         editor.table_id = request.dataset
-        stored = None
-        if request.dataset in self.project.datasets():
+        stored = self._pending.get(request.dataset)
+        if stored is None and request.dataset in self.project.datasets():
             stored = self.project.stored_definition(request.dataset)
             if stored is not None:
                 editor.apply_table_definition(stored)
@@ -250,6 +253,33 @@ class App:
         if (stored is None or request.review) and not DefinitionDialog(self.root, editor).accepted:
             return None
         return editor
+
+    def edit_definition(self) -> None:
+        """Change the column definition used for the next versions of a dataset."""
+        datasets = self.project.datasets()
+        selected = self._selection()
+        if not datasets:
+            raise InputError("Open a project or add versions first.")
+        if selected:
+            dataset = selected[0][0]
+        elif len(datasets) == 1:
+            dataset = datasets[0]
+        else:
+            raise InputError("Select a version of the dataset first.")
+        chosen = filedialog.askopenfilename(
+            title=f"Choose any workbook of '{dataset}' to show its columns", filetypes=WORKBOOKS
+        )
+        if not chosen:
+            return
+        editor = DefinitionEditor()
+        editor.open_workbook(Path(chosen))
+        stored = self._pending.get(dataset) or self.project.stored_definition(dataset)
+        if stored is not None:
+            editor.apply_table_definition(stored)
+        editor.table_id = dataset
+        if DefinitionDialog(self.root, editor).accepted:
+            self._pending[dataset] = editor.table_definition()
+            self.status.set(f"Definition of '{dataset}' changed; it applies to the next versions.")
 
     def _store(self, project: Path, request: AddRequest, editor: DefinitionEditor) -> None:
         """Store the versions and show how it went."""
