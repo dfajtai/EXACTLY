@@ -1,7 +1,8 @@
 """SQLite adapter: stores datasets and their snapshots.
 
 Together with ``infrastructure/catalog.py`` this is the only module that imports
-``sqlite3``. All SQL uses bound parameters. Every ``sqlite3.Error`` is translated into ``StorageError``.
+``sqlite3``. All SQL uses bound parameters. Every ``sqlite3.Error`` is translated into
+``StorageError``.
 
 Layout (see ARCHITECTURE.md): a *dataset* is a named series of *snapshots* of
 the same table; a snapshot stores every row as JSON, in file order. Changes
