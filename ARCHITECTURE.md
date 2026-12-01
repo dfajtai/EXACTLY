@@ -436,19 +436,17 @@ Prepared:
   version was run on Windows against the build and passed (which build, onefile or
   the `dev-build` folder, was not recorded).
 
-Not verified (needs a Windows machine, this is what M9 still has to prove):
+Verified by the user on Windows 7 SP1 (a VM), by hand: the build, the smoke test
+and the GUI; the user reports that the open points of this section (which build
+was tested, the Universal C Runtime update KB2999226 and the antivirus
+behaviour of `--onefile`) are resolved. The details were not recorded here, so
+for a release note one sentence is enough: built with Nuitka (version to be
+copied from the build log) and Python 3.8, tested on Windows 7 SP1.
 
-- Which build passed the Windows smoke test. A build with Nuitka 2.x and
-  Python 3.8 on Windows succeeded and `smoke_test.bat` passed; whether it was
-  the `--onefile` build of `build.bat` or the folder build of `dev-build.bat`
-  was not recorded. The `--onefile` result has to be confirmed.
-- That the exe starts on Windows 7 SP1, with and without KB2999226 (UCRT),
-  and that `smoke_test.bat` passes there.
-- That `exactly gui` works from the exe, with the current window (versions,
-  catalog, settings). It opens a console window next to the GUI; a windowless
-  GUI build would need a second executable. `scripts\windows\run-gui.bat`
-  starts the same window from source without a build.
-- Antivirus behaviour of `--onefile` (fallback: `--standalone`).
+Still true: `exactly gui` opens a console window next to the GUI; a windowless
+GUI build would need a second executable. `scripts\windows\run-gui.bat` starts
+the same window from source without a build. The fallback for antivirus
+trouble with `--onefile` is `--standalone` (`dev-build.bat` builds that).
 
 Steps: run `install.bat`, `build.bat`, then `smoke_test.bat` on the build
 machine; copy `dist\exactly.exe` and the `sample` folder to the Windows 7
@@ -492,7 +490,7 @@ version used in the release notes.
 | M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. **Done** (see 15.5.3). |
 | M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. **Done** (see 16.7). |
 | M8 | GUI | Versions, catalog, definition editor, settings and report viewer on top of the same services (tkinter). See section 15.6. **Done** (see 15.6.1 and 16.8); tried by the user on Windows (works well, one start-up crash on 3.8 was found and fixed). |
-| M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). **Done on Windows (reported by the user)**: build, smoke test and the GUI were run by hand on Windows 7 SP1 (VM); details of the UCRT update and of antivirus behaviour were not recorded (see 11.1). |
+| M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). **Done** (reported by the user): build, smoke test and the GUI were run by hand on Windows 7 SP1 (VM); the UCRT update and antivirus questions are reported as resolved (see 11.1). |
 
 ## 14. Risks and open questions
 
