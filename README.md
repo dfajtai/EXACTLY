@@ -93,6 +93,8 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
 - `scripts\windows\gui.bat` starts the GUI (from `dist\exactly.exe`,
   else from source); `build.bat` also creates `EXACTLY GUI.lnk` in the project
   folder, which you can copy to the desktop (`shortcut.bat` makes it again).
+- `scripts\windows\try-big.bat [ROWS]` writes two large sample workbooks and opens
+  the window, to try big tables.
 - `exactly gui` opens the window: "Add versions..." takes any number of saved
   copies of a workbook, orders them by the date they were saved (the date is
   the default label; reorder or relabel in the list), lets you check the
