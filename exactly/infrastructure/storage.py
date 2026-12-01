@@ -411,6 +411,21 @@ class SnapshotStore:
         return None if row is None else row[0]
 
     @translated
+    def set_label(self, dataset: str, seq: int, label: str | None) -> None:
+        """Change the label of a stored snapshot; its data stays untouched.
+
+        Raises:
+            InputError: If the snapshot does not exist.
+        """
+        self.get_snapshot(dataset, seq)
+        with self._conn:
+            self._conn.execute(
+                "UPDATE snapshot SET label = ? WHERE seq = ? AND dataset_id = "
+                "(SELECT id FROM dataset WHERE name = ?)",
+                (label, seq, dataset),
+            )
+
+    @translated
     def current_definition(self, dataset: str) -> str | None:
         """Return the definition to use for the next snapshot of a dataset.
 

@@ -82,6 +82,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
   Save (Ctrl+S) for a changed definition without a new version, and a question on
   closing. The project stores it per dataset (`dataset_definition`).
 
+- GUI: the changes of a version open in a modal window (Show changes, or double-click),
+  versions can be renamed, and the project has a current workbook (state shown
+  above the list, checked every 5 seconds, "Update now", "Set current...").
+
 ### Changed
 
 - Default project file is `project.exactly` (was `exactly.db`; use `--db`).

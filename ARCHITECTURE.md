@@ -805,7 +805,19 @@ current design is built around the project.
   with the HTML report opened in the browser or saved. A stored definition can
   be exported. One bad file does not stop the others; the result is
   summarized.
-- **Changes view.** A summary line (added, removed, modified rows and cells,
+  The list is the whole tab; the changes of a version open in a modal window
+  (*Show changes*, or a double-click) so they take no room otherwise. *Rename*
+  gives a stored version another name (only the label changes). The newest
+  version of each dataset is marked as the current one.
+- **Current workbook.** Above the list: the workbook you keep working in for
+  the selected dataset (the dataset's tracked catalog entry, section 16.8) with
+  its state (up to date, changed, missing), checked every 5 seconds while the
+  window is open with the cheap size-and-time test. *Update now* stores a new
+  version if it changed; *Set current...* chooses another file (it is compared
+  with the stored versions first). Adding versions makes the newest file of the
+  batch the current one.
+
+- **Changes view** (in the modal window). A summary line (added, removed, modified rows and cells,
   unchanged), notes on new, removed and not compared columns, and a table of
   the changed rows with colours; a row is opened to show its cells (column,
   before, after). Filters for the kind of change and a search over keys,

@@ -13,7 +13,7 @@ import tkinter as tk
 import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
 from exactly import display_version
 from exactly.domain.definition import TableDef
@@ -21,7 +21,7 @@ from exactly.errors import ExactlyError, InputError
 from exactly.gui.catalog import ProjectIndex
 from exactly.gui.catalog_panel import CatalogPanel
 from exactly.gui.changes import build_model
-from exactly.gui.changes_panel import ChangesPanel
+from exactly.gui.changes_dialog import ChangesDialog
 from exactly.gui.common import STRIPE, TITLE, apply_style, guarded, local_text
 from exactly.gui.dialogs import (
     DEFINITIONS,
@@ -40,10 +40,11 @@ from exactly.gui.workflow import AddResult, Status, Version, add_versions, plan_
 from exactly.infrastructure.catalog import default_catalog_path
 from exactly.infrastructure.reporting import format_text
 from exactly.infrastructure.settings import load_settings, save_settings
-from exactly.services.project import save_table_definition
+from exactly.services.project import rename_snapshot, save_table_definition
 
 logger = logging.getLogger(__name__)
 
+_POLL_MILLISECONDS = 5000
 _PROJECTS = [("EXACTLY projects", "*.exactly"), ("All files", "*.*")]
 _HINT = (
     "Start with 'Add versions…': choose the saved copies of your workbook. They are "
@@ -104,7 +105,7 @@ class App:
         root.bind("<Control-s>", lambda _e: guarded(self.save)())
         root.protocol("WM_DELETE_WINDOW", self._close)
         self._update_saved()
-        self.changes.show_message("Changes", _HINT)
+        root.after(_POLL_MILLISECONDS, self._poll_current)
         logger.info("EXACTLY %s started", display_version())
 
     # --- saving ------------------------------------------------------------
@@ -189,47 +190,69 @@ class App:
         self.project_label.pack(side="left", padx=12)
 
     def _build_body(self, parent: tk.Misc) -> None:
-        """Create the version list and the changes pane."""
-        panes = ttk.PanedWindow(parent, orient="horizontal")
-        panes.pack(fill="both", expand=True, padx=14, pady=6)
+        """Create the current-workbook bar, the version list and its buttons."""
+        bar = ttk.Frame(parent, padding=(14, 0, 14, 4))
+        bar.pack(fill="x")
+        ttk.Button(bar, text="Update now", command=guarded(self.update_current)).pack(side="right")
+        ttk.Button(bar, text="Set current…", command=guarded(self.set_current)).pack(
+            side="right", padx=6
+        )
+        ttk.Label(bar, text="Current workbook", style="Bold.TLabel").pack(side="left")
+        self.current_label = ttk.Label(bar, text="", style="Muted.TLabel")
+        self.current_label.pack(side="left", padx=10)
 
-        left = ttk.Frame(panes)
-        names = ("dataset", "seq", "saved", "file", "rows", "label")
-        self.tree = ttk.Treeview(left, columns=names, show="headings", selectmode="extended")
-        scroll = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
+        box = ttk.Frame(parent)
+        box.pack(fill="both", expand=True, padx=14, pady=6)
+        self.hint = ttk.Label(box, text=_HINT, style="Muted.TLabel", wraplength=760)
+        self.hint.pack(anchor="w", pady=(4, 8))
+        frame = ttk.Frame(box)
+        frame.pack(fill="both", expand=True)
+        names = ("dataset", "seq", "saved", "file", "rows", "label", "state")
+        self.tree = ttk.Treeview(frame, columns=names, show="headings", selectmode="extended")
+        scroll = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         for ident, title, width in (
-            ("dataset", "Dataset", 110),
-            ("seq", "#", 36),
-            ("saved", "File saved", 130),
-            ("file", "File", 160),
-            ("rows", "Rows", 56),
-            ("label", "Label", 120),
+            ("dataset", "Dataset", 130),
+            ("seq", "#", 40),
+            ("saved", "File saved", 140),
+            ("file", "File", 260),
+            ("rows", "Rows", 70),
+            ("label", "Name", 200),
+            ("state", "", 80),
         ):
             self.tree.heading(ident, text=title)
             self.tree.column(ident, width=width, anchor="w")
         self.tree.tag_configure("stripe", background=STRIPE)
+        self.tree.tag_configure("current", font=self._bold_font())
         self.tree.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
-        self.tree.bind("<<TreeviewSelect>>", lambda _e: guarded(self._show_changes)())
-        panes.add(left, weight=5)
+        self.tree.bind("<Double-1>", lambda _e: guarded(self.show_changes)())
+        self.tree.bind("<<TreeviewSelect>>", lambda _e: self._refresh_current())
 
-        right = ttk.Frame(panes, padding=(12, 0, 0, 0))
-        self.changes = ChangesPanel(right)
-        self.changes.frame.pack(fill="both", expand=True)
-        buttons = ttk.Frame(right)
+        buttons = ttk.Frame(box)
         buttons.pack(fill="x", pady=(8, 0))
-        self.report_button = ttk.Button(
-            buttons, text="Open report in browser", command=guarded(self.show_report)
-        )
-        self.report_button.pack(side="left")
-        ttk.Button(buttons, text="Save report…", command=guarded(self.save_report)).pack(
-            side="left", padx=6
-        )
+        ttk.Button(
+            buttons,
+            text="Show changes…",
+            style="Accent.TButton",
+            command=guarded(self.show_changes),
+        ).pack(side="left")
+        ttk.Button(buttons, text="Rename…", command=guarded(self.rename)).pack(side="left", padx=6)
         ttk.Button(
             buttons, text="Export definition…", command=guarded(self.export_definition)
         ).pack(side="left")
-        panes.add(right, weight=4)
+        ttk.Label(
+            buttons,
+            text="Double-click a version to see what changed in it.",
+            style="Muted.TLabel",
+        ).pack(side="left", padx=12)
+
+    @staticmethod
+    def _bold_font() -> font.Font:
+        """The default font in bold."""
+        bold = font.nametofont("TkDefaultFont").copy()
+        bold.configure(weight="bold")
+        return bold
 
     def _tab_changed(self) -> None:
         """Refresh the catalog when its tab is shown."""
@@ -310,13 +333,19 @@ class App:
         self.project_label.configure(text=str(path) if path else "No project open")
         self.tree.delete(*self.tree.get_children())
         self._rows = []
-        for index, info in enumerate(self.project.snapshots()):
+        snapshots = self.project.snapshots()
+        newest = {info.dataset: info.seq for info in snapshots}
+        for index, info in enumerate(snapshots):
             self._rows.append((info.dataset, info.seq))
+            is_current = newest[info.dataset] == info.seq
+            tags = ["stripe"] if index % 2 else []
+            if is_current:
+                tags.append("current")
             self.tree.insert(
                 "",
                 "end",
                 iid=str(index),
-                tags=("stripe",) if index % 2 else (),
+                tags=tuple(tags),
                 values=(
                     info.dataset,
                     info.seq,
@@ -324,14 +353,17 @@ class App:
                     info.source.name,
                     info.row_count,
                     info.label or "",
+                    "● current" if is_current else "",
                 ),
             )
-        target = self._rows.index(select) if select in self._rows else len(self._rows) - 1
-        if target >= 0:
+        if self._rows:
+            self.hint.pack_forget()
+            target = self._rows.index(select) if select in self._rows else len(self._rows) - 1
             self.tree.selection_set(str(target))
             self.tree.see(str(target))
         else:
-            self.changes.show_message("Changes", _HINT)
+            self.hint.pack(anchor="w", pady=(4, 8), before=self.tree.master)
+        self._refresh_current()
 
     def _chosen_project(self, first_file: Path) -> Path:
         """The open project, or ask where a new one should be saved."""
@@ -500,20 +532,11 @@ class App:
             return selected[0][0], selected[0][1], selected[1][1]
         raise InputError("Select one version, or two versions of the same dataset.")
 
-    def _show_changes(self) -> None:
-        """Show what changed in the selected version."""
-        if not self.tree.selection():
-            return
-        try:
-            dataset, first, second = self._pair()
-        except InputError as exc:
-            self.changes.show_message("Changes", str(exc))
-            return
+    def show_changes(self) -> None:
+        """Open a window with what changed in the selected version (or between two)."""
+        dataset, first, second = self._pair()
         if first is None:
-            self.changes.show_message(
-                f"Version {second} of {dataset}", "First version: nothing to compare with."
-            )
-            return
+            raise InputError("The first version has nothing to compare with.")
         name, result = run_blocking(
             self.root,
             "Comparing versions",
@@ -533,7 +556,125 @@ class App:
                 lambda _p: format_text(result, f"{name} #{first}", f"{name} #{second}"),
             )
 
-        self.changes.show(heading, model, text_report)
+        ChangesDialog(self.root, heading, model, text_report, self.show_report, self.save_report)
+
+    def rename(self) -> None:
+        """Give the selected version another name."""
+        project = self.project.path
+        selected = self._selection()
+        if project is None or len(selected) != 1:
+            raise InputError("Select exactly one version.")
+        dataset, seq = selected[0]
+        current = next(
+            (
+                i.label or ""
+                for i in self.project.snapshots()
+                if (i.dataset, i.seq) == (dataset, seq)
+            ),
+            "",
+        )
+        name = simpledialog.askstring(
+            TITLE, f"Name of version {seq} of '{dataset}':", initialvalue=current
+        )
+        if name is None:
+            return
+        rename_snapshot(project, dataset, seq, name)
+        self.project.open_project(project)
+        self._refresh_list(select=(dataset, seq))
+        self._say(f"Version {seq} of '{dataset}' renamed.")
+
+    # --- the current workbook ----------------------------------------------
+
+    def _current_dataset(self) -> str | None:
+        """The dataset the current-workbook bar is about."""
+        selected = self._selection()
+        if selected:
+            return selected[0][0]
+        datasets = self.project.datasets()
+        return datasets[0] if len(datasets) == 1 else None
+
+    def _refresh_current(self) -> None:
+        """Show the state of the current workbook of the selected dataset."""
+        project = self.project.path
+        dataset = self._current_dataset() if project else None
+        if project is None or dataset is None:
+            self.current_label.configure(text="open a project first", style="Muted.TLabel")
+            return
+        try:
+            found = self.catalog.index.current(str(project.resolve()), dataset)
+        except ExactlyError as exc:
+            logger.debug("Cannot read the catalog: %s", exc)
+            found = None
+        if found is None:
+            self.current_label.configure(
+                text=f"none for '{dataset}'. 'Set current…' picks the file you work in.",
+                style="Muted.TLabel",
+            )
+            return
+        entry, state = found
+        texts = {
+            "unchanged": ("up to date", "Added.TLabel"),
+            "changed": ("changed since the last version: press Update now", "Modified.TLabel"),
+            "new": ("not stored yet: press Update now", "Modified.TLabel"),
+            "missing": ("the file is missing", "Removed.TLabel"),
+            "disabled": ("switched off in the catalog", "Muted.TLabel"),
+        }
+        note, style = texts.get(state, (state, "Muted.TLabel"))
+        where = Path(entry.source_path)
+        self.current_label.configure(
+            text=f"{where.name} ({where.parent.name or where.parent})  ·  {note}", style=style
+        )
+
+    def _poll_current(self) -> None:
+        """Look at the current workbook now and then (a cheap size and time check)."""
+        try:
+            self._refresh_current()
+        finally:
+            self.root.after(_POLL_MILLISECONDS, self._poll_current)
+
+    def set_current(self) -> None:
+        """Choose the workbook that is worked in; later versions come from it."""
+        project = self.project.path
+        dataset = self._current_dataset()
+        if project is None or dataset is None:
+            raise InputError("Open a project and select a version of the dataset first.")
+        chosen = filedialog.askopenfilename(
+            title=f"The workbook you keep working in for '{dataset}'", filetypes=WORKBOOKS
+        )
+        if not chosen:
+            return
+        source = Path(chosen)
+        run_blocking(
+            self.root,
+            "Setting the current workbook",
+            lambda _p: self.catalog.index.set_current(project, dataset, source),
+        )
+        self.catalog.refresh()
+        self.project.open_project(project)
+        self._refresh_list()
+        self._say(f"'{source.name}' is now the current workbook of '{dataset}'.")
+
+    def update_current(self) -> None:
+        """Store the current workbook as a new version if it has changed."""
+        project = self.project.path
+        dataset = self._current_dataset()
+        found = (
+            self.catalog.index.current(str(project.resolve()), dataset)
+            if project and dataset
+            else None
+        )
+        if project is None or dataset is None or found is None:
+            raise InputError("There is no current workbook. Use 'Set current…' first.")
+        entry = found[0]
+        results = run_blocking(
+            self.root,
+            "Checking the current workbook",
+            lambda _p: self.catalog.index.update((entry.id,)),
+        )
+        self.project.open_project(project)
+        self._refresh_list()
+        self.catalog.refresh()
+        self._say(f"{entry.name}: {results[0].status} ({results[0].message})")
 
     def _report(self) -> str:
         """HTML report for the selection."""

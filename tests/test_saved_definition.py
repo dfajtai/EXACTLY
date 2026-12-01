@@ -93,3 +93,16 @@ def test_a_project_without_the_table_still_reads_and_is_extended_on_write(projec
     save_table_definition(project, "people", _table())  # a write adds the table again
     with SnapshotStore(project) as store:
         assert store.current_definition("people") is not None
+
+
+def test_a_snapshot_can_be_renamed(project: Path) -> None:
+    from exactly.services.project import rename_snapshot
+
+    rename_snapshot(project, "people", 1, "  January close  ")
+    with SnapshotStore(project) as store:
+        assert store.get_snapshot("people", 1).label == "January close"
+    rename_snapshot(project, "people", 1, "")
+    with SnapshotStore(project) as store:
+        assert store.get_snapshot("people", 1).label is None
+    with pytest.raises(InputError):
+        rename_snapshot(project, "people", 9, "x")

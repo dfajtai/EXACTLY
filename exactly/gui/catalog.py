@@ -8,7 +8,7 @@ from exactly.domain.catalog import CatalogEntry, EntryResult
 from exactly.errors import InputError
 from exactly.infrastructure.catalog import CatalogStore, default_catalog_path
 from exactly.services.batch import compare_entries, update_entries
-from exactly.services.catalog import add_entry, list_entries, remove_entry
+from exactly.services.catalog import add_entry, edit_entry, list_entries, remove_entry
 from exactly.services.project import export_definition
 from exactly.services.projects import (
     ProjectSummary,
@@ -118,3 +118,32 @@ class ProjectIndex:
     def untrack(self, entry_id: int) -> None:
         """Stop tracking a workbook (the file and the stored versions stay)."""
         remove_entry(self.path, entry_id)
+
+    # --- the current workbook ---------------------------------------------
+
+    def current(self, project: str, dataset: str) -> tuple[CatalogEntry, str] | None:
+        """The tracked (current) workbook of a dataset with its cheap status, if any."""
+        for entry, state in self.tracked(project):
+            if entry.dataset == dataset:
+                return entry, state
+        return None
+
+    def set_current(self, project: Path, dataset: str, source: Path) -> CatalogEntry:
+        """Make a workbook the current one of a dataset and bring it in sync.
+
+        An existing current workbook is replaced; the new file is compared with
+        the stored versions, and stored as a new version if its data is new.
+
+        Raises:
+            InputError: If the workbook is already tracked for something else.
+            StorageError: If the catalog or project cannot be used.
+        """
+        existing = self.current(str(project.resolve()), dataset)
+        if existing is None:
+            entry = self.track(project, source, dataset)
+            if entry is None:
+                raise InputError("This workbook is already tracked for another dataset.")
+            return entry
+        entry = edit_entry(self.path, existing[0].id, source=source)
+        update_entries(self.path, (entry.id,))
+        return entry

@@ -121,3 +121,19 @@ def save_table_definition(
         db_path, create=True
     ) as store:
         store.set_current_definition(dataset, text, moment)
+
+
+def rename_snapshot(
+    db_path: Path, dataset: str, seq: int, label: str, break_lock: bool = False
+) -> None:
+    """Give a stored snapshot another label (empty removes it).
+
+    Raises:
+        InputError: If the project or snapshot does not exist.
+        StorageError: If the project cannot be written.
+        LockedError: If another work session holds the project lock.
+    """
+    if not db_path.is_file():
+        raise InputError(f"Project '{db_path}' does not exist.")
+    with ProjectLock(db_path, "rename", break_lock), SnapshotStore(db_path, create=True) as store:
+        store.set_label(dataset, seq, label.strip() or None)
