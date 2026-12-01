@@ -12,6 +12,7 @@ from exactly.domain.definition import ColumnRole, ColumnType
 from exactly.errors import InputError
 from exactly.gui.common import KEY_ROW, STRIPE, TITLE, fit, guarded
 from exactly.gui.editor import DefinitionEditor
+from exactly.gui.tasks import run_blocking
 from exactly.gui.workflow import Version, plan_versions, sort_by_date, with_label
 from exactly.infrastructure.reporting import format_value
 
@@ -165,7 +166,16 @@ class DefinitionDialog:
 
     def _reload(self) -> None:
         """Read the table again with the typed sheet, header row and range."""
-        self.editor.set_layout(self.sheet_var.get(), self.header_var.get(), self.range_var.get())
+        sheet, header, cell_range = (
+            self.sheet_var.get(),
+            self.header_var.get(),
+            self.range_var.get(),
+        )
+        run_blocking(
+            self.window,
+            "Reading the workbook",
+            lambda _p: self.editor.set_layout(sheet, header, cell_range),
+        )
         self._refresh()
 
     def _load(self) -> None:
@@ -174,7 +184,11 @@ class DefinitionDialog:
             parent=self.window, title="Load definition", filetypes=DEFINITIONS
         )
         if chosen:
-            self.editor.load_definition_file(Path(chosen))
+            run_blocking(
+                self.window,
+                "Reading the workbook",
+                lambda _p: self.editor.load_definition_file(Path(chosen)),
+            )
             self._refresh()
 
     def _save(self) -> None:

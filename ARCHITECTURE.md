@@ -514,8 +514,10 @@ version used in the release notes.
   Storage grows by about 31 MB per snapshot of such a table (every snapshot is
   stored in full), so yearly or monthly versions of very large tables need
   disk space; storing only the changed rows is a possible later optimization.
-  The GUI reads on the same thread as the window, so the window does
-  not respond while a large file is stored (not yet changed).
+  The GUI does slow work (reading workbooks, storing versions, comparing,
+  batch updates) on a helper thread (`gui/tasks.py`, `run_blocking`): the window
+  keeps responding, and after 0.3 s a small modal window with a progress bar
+  blocks other input until the work is done.
 - **Privacy.** The database contains the full table contents. It is a local
   file and is excluded in `.gitignore`; sample data in `tests/data` must be
   synthetic.
@@ -809,6 +811,9 @@ current design is built around the project.
   services; they need no display and are tested. `gui/app.py`,
   `gui/dialogs.py`, `gui/catalog_panel.py` and `gui/settings_dialog.py` are
   only widgets and event wiring. Errors become message boxes, never a crash.
+- **Slow work.** Reading, storing, comparing and batch runs go through
+  `run_blocking`, which keeps calling code linear (result or error is returned
+  to the caller) while the event loop keeps running; see section 14.
 - **Look.** Only built-in ttk themes (`vista` on Windows, `clam` elsewhere),
   larger fonts and row heights. A theme package was not used: it would add
   data files to the Nuitka build, which is a risk on Windows 7. Dialog

@@ -32,7 +32,8 @@ from exactly.gui.dialogs import (
 from exactly.gui.editor import DefinitionEditor
 from exactly.gui.project import ProjectView
 from exactly.gui.settings_dialog import SettingsDialog
-from exactly.gui.workflow import Status, Version, add_versions, plan_versions, summarize
+from exactly.gui.tasks import Progress, run_blocking
+from exactly.gui.workflow import AddResult, Status, Version, add_versions, plan_versions, summarize
 from exactly.infrastructure.catalog import default_catalog_path
 from exactly.infrastructure.settings import load_settings, save_settings
 
@@ -183,7 +184,11 @@ class App:
         """Track the newest workbook of a batch so the catalog can watch it."""
         newest = request.versions[-1].path
         try:
-            self.catalog.index.track(project, newest, request.dataset)
+            run_blocking(
+                self.root,
+                "Adding the workbook to the catalog",
+                lambda _progress: self.catalog.index.track(project, newest, request.dataset),
+            )
             self.catalog.refresh()
         except ExactlyError as exc:
             logger.warning("Could not track %s: %s", newest, exc)
@@ -311,14 +316,20 @@ class App:
         """
         first = request.versions[0].path
         editor = DefinitionEditor()
-        editor.open_workbook(first)
-        editor.table_id = request.dataset
-        stored = self._pending.get(request.dataset)
-        if stored is None and request.dataset in self.project.datasets():
-            stored = self.project.stored_definition(request.dataset)
-            if stored is not None:
-                editor.apply_table_definition(stored)
-                editor.table_id = request.dataset
+
+        def load(progress: Progress) -> TableDef | None:
+            progress(f"Reading {first.name}", None)
+            editor.open_workbook(first)
+            editor.table_id = request.dataset
+            stored = self._pending.get(request.dataset)
+            if stored is None and request.dataset in self.project.datasets():
+                stored = self.project.stored_definition(request.dataset)
+                if stored is not None:
+                    editor.apply_table_definition(stored)
+                    editor.table_id = request.dataset
+            return stored
+
+        stored = run_blocking(self.root, "Reading the workbook", load)
         if (stored is None or request.review) and not DefinitionDialog(self.root, editor).accepted:
             return None
         return editor
@@ -341,34 +352,29 @@ class App:
         if not chosen:
             return
         editor = DefinitionEditor()
-        editor.open_workbook(Path(chosen))
-        stored = self._pending.get(dataset) or self.project.stored_definition(dataset)
-        if stored is not None:
-            editor.apply_table_definition(stored)
-        editor.table_id = dataset
+        workbook = Path(chosen)
+
+        def load(progress: Progress) -> None:
+            progress(f"Reading {workbook.name}", None)
+            editor.open_workbook(workbook)
+            stored = self._pending.get(dataset) or self.project.stored_definition(dataset)
+            if stored is not None:
+                editor.apply_table_definition(stored)
+            editor.table_id = dataset
+
+        run_blocking(self.root, "Reading the workbook", load)
         if DefinitionDialog(self.root, editor).accepted:
             self._pending[dataset] = editor.table_definition()
             self.status.set(f"Definition of '{dataset}' changed; it applies to the next versions.")
 
     def _store(self, project: Path, request: AddRequest, editor: DefinitionEditor) -> None:
         """Store the versions and show how it went."""
-        progress = tk.Toplevel(self.root)
-        progress.title(TITLE)
-        progress.transient(self.root)
-        frame = ttk.Frame(progress, padding=18)
-        frame.pack()
-        label = ttk.Label(frame, text="", width=56)
-        label.pack(anchor="w")
-        bar = ttk.Progressbar(frame, maximum=len(request.versions), length=380)
-        bar.pack(pady=(8, 0))
 
-        def report(index: int, total: int, version: Version) -> None:
-            label.configure(text=f"Storing {index + 1} of {total}: {version.path.name}")
-            bar.configure(value=index)
-            progress.update()
+        def work(progress: Progress) -> list[AddResult]:
+            def report(index: int, total: int, version: Version) -> None:
+                progress(f"Storing {index + 1} of {total}: {version.path.name}", index / total)
 
-        try:
-            results = add_versions(
+            return add_versions(
                 project,
                 editor.table_definition(),
                 request.dataset,
@@ -377,8 +383,8 @@ class App:
                 include_author=self.settings.include_author,
                 progress=report,
             )
-        finally:
-            progress.destroy()
+
+        results = run_blocking(self.root, "Storing versions", work)
         self.project.open_project(project)
         self._remember(project)
         if any(r.status is not Status.FAILED for r in results):
@@ -423,7 +429,11 @@ class App:
         except InputError as exc:
             self._show_text(str(exc), "")
             return
-        summary, text = self.project.changes(dataset, first, second)
+        summary, text = run_blocking(
+            self.root,
+            "Comparing versions",
+            lambda _progress: self.project.changes(dataset, first, second),
+        )
         heading = (
             f"Version {second} of {dataset}"
             if first is None or first == second - 1
@@ -445,7 +455,11 @@ class App:
         dataset, first, second = self._pair()
         if first is None:
             raise InputError("The first version has nothing to compare with.")
-        return self.project.report_html(dataset, first, second)
+        return run_blocking(
+            self.root,
+            "Preparing the report",
+            lambda _progress: self.project.report_html(dataset, first, second),
+        )
 
     def show_report(self) -> None:
         """Open the HTML report for the selection in the browser."""

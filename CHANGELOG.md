@@ -69,6 +69,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
   `EXACTLY_CATALOG` > settings > user data folder. Catalog schema version 2
   (project list; version 1 files are upgraded).
 
+- GUI: slow work (reading workbooks, storing, comparing, catalog updates) runs on
+  a helper thread with a progress window, so the window no longer freezes.
+- `scripts/make_big_sample.py` writes large synthetic workbooks for speed and
+  memory measurements.
+
 ### Changed
 
 - Default project file is `project.exactly` (was `exactly.db`; use `--db`).

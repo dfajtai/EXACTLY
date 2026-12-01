@@ -14,6 +14,7 @@ from exactly.errors import InputError
 from exactly.gui.catalog import ProjectIndex
 from exactly.gui.common import TITLE, guarded, local_text
 from exactly.gui.dialogs import WORKBOOKS
+from exactly.gui.tasks import run_blocking
 from exactly.infrastructure.reporting import format_batch
 from exactly.services.projects import ProjectSummary
 
@@ -309,7 +310,11 @@ class CatalogPanel:
         )
         if not chosen:
             return
-        entry = self.index.track(Path(row.record.path), Path(chosen), dataset)
+        entry = run_blocking(
+            self.parent,
+            "Adding the workbook",
+            lambda _p: self.index.track(Path(row.record.path), Path(chosen), dataset),
+        )
         self.refresh()
         self.status.set(
             "Already tracked." if entry is None else f"Tracking {entry.name} for {dataset}."
@@ -322,7 +327,9 @@ class CatalogPanel:
             ids = tuple(e.id for e in (self._selected_entries() or self._tracked))
             if not ids:
                 raise InputError("This project has no tracked workbooks yet.")
-        results = self.index.update(ids)
+        results = run_blocking(
+            self.parent, "Checking and updating", lambda _p: self.index.update(ids)
+        )
         self.refresh()
         self._summary(results)
         updated = sum(1 for r in results if r.status == "updated")
@@ -336,7 +343,9 @@ class CatalogPanel:
         ids = tuple(e.id for e in (self._selected_entries() or self._tracked))
         if not ids:
             raise InputError("This project has no tracked workbooks yet.")
-        results = self.index.reports(Path(folder), ids)
+        results = run_blocking(
+            self.parent, "Writing reports", lambda _p: self.index.reports(Path(folder), ids)
+        )
         written = [r.output for r in results if r.output]
         self._summary(results)
         if len(written) == 1:
