@@ -55,6 +55,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - `scripts\windows\dev-build.bat`: faster development build (`--standalone`,
   no LTO) into `dist-dev\`.
 
+- GUI reworked around the project: "Add versions" stores many workbooks at once,
+  ordered by file date with the date as label; one list of versions with the
+  changes of the selected one; the column editor is a dialog shown when needed
+  (always for a new dataset). Cleaner look with larger fonts (built-in themes).
+
 ### Changed
 
 - Default project file is `project.exactly` (was `exactly.db`; use `--db`).

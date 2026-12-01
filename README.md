@@ -88,9 +88,13 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
 - On Windows, `scripts\windows\gui.bat` starts the GUI (from `dist\exactly.exe`,
   else from source); `build.bat` also creates `EXACTLY GUI.lnk` in the project
   folder, which you can copy to the desktop (`shortcut.bat` makes it again).
-- `exactly gui` opens a window to edit a definition on a preview of the
-  workbook, store snapshots and show reports (needs tkinter, part of the
-  normal Windows Python installer).
+- `exactly gui` opens the window: "Add versions..." takes any number of saved
+  copies of a workbook, orders them by the date they were saved (the date is
+  the default label; reorder or relabel in the list), lets you check the
+  column meanings once (the key column is needed) and stores them all. The
+  list on the left shows every version, the right side what changed from the
+  previous one (or between two selected versions), with the HTML report one
+  click away. Needs tkinter, part of the normal Windows Python installer.
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
   full log. Run `exactly COMMAND --help` for all options.
 

@@ -159,6 +159,11 @@ class DefinitionEditor:
             return (), []
         return self._table.columns, list(self._table.rows[:PREVIEW_ROWS])
 
+    @property
+    def has_key(self) -> bool:
+        """Whether at least one column has the role ``key``."""
+        return any(c.role is ColumnRole.KEY for c in self.columns)
+
     def table_definition(self) -> TableDef:
         """Build the definition of the table as currently edited."""
         return TableDef(
@@ -191,7 +196,14 @@ class DefinitionEditor:
         Raises:
             InputError: If the file is unusable or the workbook cannot be read.
         """
-        table = load_definition(path).table(None)
+        self.apply_table_definition(load_definition(path).table(None))
+
+    def apply_table_definition(self, table: TableDef) -> None:
+        """Take the layout, types and roles from a table definition.
+
+        Raises:
+            InputError: If the workbook cannot be read with that layout.
+        """
         self.sheet = table.sheet or self.sheet
         self.header_row = table.header_row
         self.cell_range = table.cell_range

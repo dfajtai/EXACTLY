@@ -1,0 +1,88 @@
+"""Pieces shared by the windows: title, error handling, look and feel."""
+
+from __future__ import annotations
+
+import logging
+import sys
+import tkinter as tk
+from collections.abc import Callable
+from datetime import datetime, timezone
+from tkinter import font, messagebox, ttk
+
+from exactly.errors import ExactlyError
+
+logger = logging.getLogger(__name__)
+
+TITLE = "EXACTLY"
+
+ACCENT = "#1f6feb"
+MUTED = "#6b7280"
+KEY_ROW = "#fff4cc"
+STRIPE = "#f5f7fa"
+WARNING = "#a05000"
+
+
+def guarded(action: Callable[[], None]) -> Callable[[], None]:
+    """Wrap an event handler so errors become a message box, never a crash."""
+
+    def run() -> None:
+        try:
+            action()
+        except ExactlyError as exc:
+            logger.debug("Action failed", exc_info=True)
+            messagebox.showerror(TITLE, str(exc))
+        except Exception:  # last line of defense: keep the window alive
+            logger.exception("Unexpected error in the GUI")
+            messagebox.showerror(
+                TITLE,
+                "Unexpected error. This is a bug. Run with --log-file to capture details.",
+            )
+
+    return run
+
+
+def apply_style(root: tk.Tk) -> None:
+    """Give the widgets a cleaner, roomier look using only built-in themes."""
+    style = ttk.Style(root)
+    names = style.theme_names()
+    if sys.platform == "win32" and "vista" in names:
+        style.theme_use("vista")
+    elif "clam" in names:
+        style.theme_use("clam")
+    family = "Segoe UI" if sys.platform == "win32" else None
+    for name, size in (
+        ("TkDefaultFont", 10),
+        ("TkTextFont", 10),
+        ("TkMenuFont", 10),
+        ("TkHeadingFont", 10),
+    ):
+        named = font.nametofont(name)
+        named.configure(size=size)
+        if family:
+            named.configure(family=family)
+    base = font.nametofont("TkDefaultFont")
+    bold = base.copy()
+    bold.configure(weight="bold")
+    big = base.copy()
+    big.configure(size=base.cget("size") + 4, weight="bold")
+    root.option_add("*Font", base)
+    style.configure("Treeview", rowheight=26)
+    style.configure("Treeview.Heading", font=bold, padding=(6, 4))
+    style.configure("TButton", padding=(10, 5))
+    style.configure("Accent.TButton", font=bold)
+    style.configure("Title.TLabel", font=big)
+    style.configure("Bold.TLabel", font=bold)
+    style.configure("Muted.TLabel", foreground=MUTED)
+    style.configure("Warning.TLabel", foreground=WARNING)
+    root._exactly_fonts = (base, bold, big)  # type: ignore[attr-defined]  # keep alive
+
+
+def local_text(utc_text: str | None) -> str:
+    """Show a stored UTC time (``2024-05-01T13:30:00Z``) as local ``YYYY-MM-DD HH:MM``."""
+    if not utc_text:
+        return ""
+    try:
+        moment = datetime.strptime(utc_text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return utc_text
+    return moment.astimezone().strftime("%Y-%m-%d %H:%M")

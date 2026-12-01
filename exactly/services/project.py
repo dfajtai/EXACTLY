@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from exactly.domain.definition import Definition
+from exactly.domain.definition import Definition, TableDef
 from exactly.errors import InputError
 from exactly.infrastructure.definition_io import definition_from_json, save_definition
 from exactly.infrastructure.lock import ProjectLock
@@ -68,3 +68,26 @@ def export_definition(
     definition = definition_from_json(text)
     save_definition(definition, output)
     return definition
+
+
+def stored_table_definition(db_path: Path, dataset: str | None = None) -> TableDef | None:
+    """Return the definition the latest snapshot of a dataset was taken with.
+
+    Args:
+        db_path: An existing project file.
+        dataset: Dataset name, or ``None`` if the project has only one.
+
+    Returns:
+        The table definition, or ``None`` if the snapshot has none.
+
+    Raises:
+        InputError: If the dataset is unknown or has no snapshots.
+        StorageError: If the project cannot be read.
+    """
+    with SnapshotStore(db_path) as store:
+        name = store.resolve_dataset(dataset)
+        snapshots = store.list_snapshots(name)
+        if not snapshots:
+            raise InputError(f"Dataset '{name}' has no snapshots.")
+        text = store.definition_json(name, snapshots[-1].seq)
+    return definition_from_json(text).tables[0] if text else None

@@ -1,0 +1,481 @@
+"""Modal dialogs: the column editor and the "add versions" list."""
+
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+from exactly.domain.definition import ColumnRole, ColumnType
+from exactly.errors import InputError
+from exactly.gui.common import KEY_ROW, STRIPE, TITLE, guarded
+from exactly.gui.editor import DefinitionEditor
+from exactly.gui.workflow import Version, plan_versions, sort_by_date, with_label
+from exactly.infrastructure.reporting import format_value
+
+WORKBOOKS = [("Excel workbooks", "*.xlsx *.xlsm"), ("All files", "*.*")]
+DEFINITIONS = [("Definition files", "*.json"), ("All files", "*.*")]
+
+
+def _modal(window: tk.Toplevel, parent: tk.Misc) -> None:
+    """Make a dialog modal over its parent and wait until it is closed."""
+    window.transient(parent)  # type: ignore[call-overload]
+    window.grab_set()
+    window.wait_window()
+
+
+class DefinitionDialog:
+    """Check or change what each column of the workbook means."""
+
+    def __init__(self, parent: tk.Misc, editor: DefinitionEditor) -> None:
+        """Build and show the dialog; returns when it is closed.
+
+        Args:
+            parent: Window the dialog belongs to.
+            editor: The editor holding the opened workbook; it keeps the choices.
+        """
+        self.editor = editor
+        self.accepted = False
+        name = editor.path.name if editor.path else ""
+        win = tk.Toplevel(parent)
+        self.window = win
+        win.title(f"Columns of {name}")
+        win.geometry("980x720")
+        win.minsize(760, 560)
+        body = ttk.Frame(win, padding=14)
+        body.pack(fill="both", expand=True)
+
+        ttk.Label(body, text="What does each column mean?", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(
+            body,
+            text="The program made a suggestion. Usually you only need to check the key "
+            "column (it identifies a row, for example an ID).",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(2, 10))
+
+        layout = ttk.Frame(body)
+        layout.pack(fill="x")
+        self.sheet_var = tk.StringVar()
+        self.header_var = tk.StringVar()
+        self.range_var = tk.StringVar()
+        ttk.Label(layout, text="Sheet").pack(side="left")
+        self.sheet_box = ttk.Combobox(
+            layout,
+            textvariable=self.sheet_var,
+            state="readonly",
+            width=22,
+            values=editor.sheets,
+        )
+        self.sheet_box.pack(side="left", padx=(4, 12))
+        ttk.Label(layout, text="Header row").pack(side="left")
+        ttk.Entry(layout, textvariable=self.header_var, width=5).pack(side="left", padx=(4, 12))
+        ttk.Label(layout, text="Range (A1:AB500)").pack(side="left")
+        ttk.Entry(layout, textvariable=self.range_var, width=14).pack(side="left", padx=(4, 12))
+        ttk.Button(layout, text="Reload", command=guarded(self._reload)).pack(side="left")
+
+        names = ("name", "type", "role", "samples", "reason")
+        frame = ttk.Frame(body)
+        frame.pack(fill="both", expand=True, pady=(10, 4))
+        self.columns_tree = ttk.Treeview(
+            frame, columns=names, show="headings", height=9, selectmode="browse"
+        )
+        scroll = ttk.Scrollbar(frame, orient="vertical", command=self.columns_tree.yview)
+        self.columns_tree.configure(yscrollcommand=scroll.set)
+        for ident, title, width in (
+            ("name", "Column", 190),
+            ("type", "Type", 80),
+            ("role", "Role", 80),
+            ("samples", "Example values", 280),
+            ("reason", "Why this suggestion", 300),
+        ):
+            self.columns_tree.heading(ident, text=title)
+            self.columns_tree.column(ident, width=width, anchor="w")
+        self.columns_tree.tag_configure("key", background=KEY_ROW)
+        self.columns_tree.tag_configure("stripe", background=STRIPE)
+        self.columns_tree.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        self.columns_tree.bind("<<TreeviewSelect>>", lambda _e: self._select())
+
+        edit = ttk.Frame(body)
+        edit.pack(fill="x", pady=4)
+        self.type_var = tk.StringVar()
+        self.role_var = tk.StringVar()
+        ttk.Label(edit, text="Selected column:", style="Bold.TLabel").pack(side="left")
+        ttk.Label(edit, text="  Type").pack(side="left")
+        self.type_box = ttk.Combobox(
+            edit,
+            textvariable=self.type_var,
+            state="readonly",
+            width=10,
+            values=[t.value for t in ColumnType],
+        )
+        self.type_box.pack(side="left", padx=4)
+        ttk.Label(edit, text="Role").pack(side="left")
+        self.role_box = ttk.Combobox(
+            edit,
+            textvariable=self.role_var,
+            state="readonly",
+            width=10,
+            values=[r.value for r in ColumnRole],
+        )
+        self.role_box.pack(side="left", padx=4)
+        for box in (self.type_box, self.role_box):
+            box.bind("<<ComboboxSelected>>", lambda _e: guarded(self._change)())
+        ttk.Button(edit, text="Use as key", command=guarded(self._make_key)).pack(
+            side="left", padx=8
+        )
+        ttk.Label(
+            body,
+            text="key: identifies a row · data: compared · ignore: stored, not compared · "
+            "exclude: not stored",
+            style="Muted.TLabel",
+        ).pack(anchor="w")
+
+        self.problem_label = ttk.Label(body, text="", style="Warning.TLabel", wraplength=900)
+        self.problem_label.pack(anchor="w", pady=(4, 0))
+        ttk.Label(body, text="Preview of the first rows", style="Bold.TLabel").pack(
+            anchor="w", pady=(8, 2)
+        )
+        self.preview_frame = ttk.Frame(body, height=150)
+        self.preview_frame.pack(fill="both", expand=True)
+
+        buttons = ttk.Frame(body)
+        buttons.pack(fill="x", pady=(10, 0))
+        ttk.Button(buttons, text="Load definition file…", command=guarded(self._load)).pack(
+            side="left"
+        )
+        ttk.Button(buttons, text="Save definition file…", command=guarded(self._save)).pack(
+            side="left", padx=6
+        )
+        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="right")
+        ttk.Button(buttons, text="OK", style="Accent.TButton", command=guarded(self._accept)).pack(
+            side="right", padx=6
+        )
+        win.bind("<Escape>", lambda _e: win.destroy())
+
+        self._refresh()
+        _modal(win, parent)
+
+    # --- actions -----------------------------------------------------------
+
+    def _reload(self) -> None:
+        """Read the table again with the typed sheet, header row and range."""
+        self.editor.set_layout(self.sheet_var.get(), self.header_var.get(), self.range_var.get())
+        self._refresh()
+
+    def _load(self) -> None:
+        """Apply a definition file."""
+        chosen = filedialog.askopenfilename(
+            parent=self.window, title="Load definition", filetypes=DEFINITIONS
+        )
+        if chosen:
+            self.editor.load_definition_file(Path(chosen))
+            self._refresh()
+
+    def _save(self) -> None:
+        """Save the definition as a JSON file."""
+        path = self.editor.path
+        chosen = filedialog.asksaveasfilename(
+            parent=self.window,
+            title="Save definition",
+            defaultextension=".json",
+            initialfile=f"{path.stem if path else 'table'}.definition.json",
+            filetypes=DEFINITIONS,
+        )
+        if chosen:
+            self.editor.save_definition_file(Path(chosen))
+            messagebox.showinfo(TITLE, f"Saved {chosen}", parent=self.window)
+
+    def _accept(self) -> None:
+        """Close the dialog if the definition is usable."""
+        if not self.editor.has_key:
+            raise InputError("Choose the key column first: select it and press 'Use as key'.")
+        self.accepted = True
+        self.window.destroy()
+
+    def _selected(self) -> int | None:
+        """Index of the selected column row."""
+        selection = self.columns_tree.selection()
+        return int(selection[0]) if selection else None
+
+    def _select(self) -> None:
+        """Show type and role of the selected column."""
+        index = self._selected()
+        if index is not None:
+            row = self.editor.columns[index]
+            self.type_var.set(row.type.value)
+            self.role_var.set(row.role.value)
+
+    def _change(self) -> None:
+        """Apply the drop-down choices to the selected column."""
+        index = self._selected()
+        if index is None:
+            return
+        self.editor.set_type(index, ColumnType(self.type_var.get()))
+        self.editor.set_role(index, ColumnRole(self.role_var.get()))
+        self._refresh(keep=index)
+
+    def _make_key(self) -> None:
+        """Make the selected column the key."""
+        index = self._selected()
+        if index is None:
+            raise InputError("Select a column first.")
+        self.editor.set_role(index, ColumnRole.KEY)
+        self._refresh(keep=index)
+
+    # --- display -----------------------------------------------------------
+
+    def _refresh(self, keep: int | None = None) -> None:
+        """Show the editor's state in the widgets."""
+        editor = self.editor
+        self.sheet_var.set(editor.sheet or "")
+        self.header_var.set("" if editor.header_row is None else str(editor.header_row))
+        self.range_var.set(editor.range_text)
+        self.columns_tree.delete(*self.columns_tree.get_children())
+        for index, row in enumerate(editor.columns):
+            tags = ("key",) if row.role is ColumnRole.KEY else (("stripe",) if index % 2 else ())
+            self.columns_tree.insert(
+                "",
+                "end",
+                iid=str(index),
+                tags=tags,
+                values=(row.name, row.type.value, row.role.value, row.samples, row.reason),
+            )
+        if keep is not None:
+            self.columns_tree.selection_set(str(keep))
+        self._show_preview()
+        problems = editor.problems()
+        self.problem_label.configure(
+            text=""
+            if not problems
+            else "Values that do not fit their type (kept as they are): "
+            + "; ".join(f"{p.column} ({p.count})" for p in problems)
+        )
+
+    def _show_preview(self) -> None:
+        """Rebuild the preview grid for the current table."""
+        for child in self.preview_frame.winfo_children():
+            child.destroy()
+        columns, rows = self.editor.preview()
+        if not columns:
+            return
+        ids = tuple(f"c{i}" for i in range(len(columns)))
+        tree = ttk.Treeview(self.preview_frame, columns=ids, show="headings", height=6)
+        horizontal = ttk.Scrollbar(self.preview_frame, orient="horizontal", command=tree.xview)
+        tree.configure(xscrollcommand=horizontal.set)
+        for ident, name in zip(ids, columns):
+            tree.heading(ident, text=name)
+            tree.column(ident, width=110, stretch=False)
+        for row in rows:
+            tree.insert("", "end", values=[format_value(v) for v in row])
+        tree.pack(fill="both", expand=True)
+        horizontal.pack(fill="x")
+
+
+@dataclass(frozen=True)
+class AddRequest:
+    """What the user chose in the "add versions" dialog.
+
+    Attributes:
+        versions: Workbooks in storing order, with labels.
+        dataset: Dataset the snapshots belong to.
+        review: Whether to check the columns before storing.
+    """
+
+    versions: tuple[Version, ...]
+    dataset: str
+    review: bool
+
+
+class AddVersionsDialog:
+    """List the chosen workbooks by date; reorder, relabel, then store them."""
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        versions: Sequence[Version],
+        datasets: Sequence[str],
+        initial_dir: Path | None = None,
+    ) -> None:
+        """Build and show the dialog; returns when it is closed.
+
+        Args:
+            parent: Window the dialog belongs to.
+            versions: The chosen workbooks, already ordered by date.
+            datasets: Datasets that already exist in the project.
+            initial_dir: Folder for the "Add more files" chooser.
+        """
+        self.result: AddRequest | None = None
+        self.versions = list(versions)
+        self._existing = list(datasets)
+        self._initial_dir = initial_dir
+        win = tk.Toplevel(parent)
+        self.window = win
+        win.title("Add versions")
+        win.geometry("860x560")
+        win.minsize(680, 420)
+        body = ttk.Frame(win, padding=14)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="Add versions to the project", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(
+            body,
+            text="Oldest first, by the date each file was saved. Change the order or the "
+            "labels if needed.",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(2, 10))
+
+        middle = ttk.Frame(body)
+        middle.pack(fill="both", expand=True)
+        frame = ttk.Frame(middle)
+        frame.pack(side="left", fill="both", expand=True)
+        names = ("order", "saved", "file", "label")
+        self.tree = ttk.Treeview(frame, columns=names, show="headings", selectmode="browse")
+        scroll = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scroll.set)
+        for ident, title, width in (
+            ("order", "#", 40),
+            ("saved", "Saved", 140),
+            ("file", "File", 330),
+            ("label", "Label", 150),
+        ):
+            self.tree.heading(ident, text=title)
+            self.tree.column(ident, width=width, anchor="w")
+        self.tree.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        self.tree.bind("<<TreeviewSelect>>", lambda _e: self._show_label())
+
+        side = ttk.Frame(middle, padding=(10, 0, 0, 0))
+        side.pack(side="left", fill="y")
+        for text, action in (
+            ("Add files…", self._add_files),
+            ("Move up", lambda: self._move(-1)),
+            ("Move down", lambda: self._move(1)),
+            ("Sort by date", self._sort),
+            ("Remove", self._remove),
+        ):
+            ttk.Button(side, text=text, command=guarded(action)).pack(fill="x", pady=2)
+
+        label_row = ttk.Frame(body)
+        label_row.pack(fill="x", pady=(8, 0))
+        ttk.Label(label_row, text="Label of the selected file").pack(side="left")
+        self.label_var = tk.StringVar()
+        entry = ttk.Entry(label_row, textvariable=self.label_var, width=30)
+        entry.pack(side="left", padx=8)
+        entry.bind("<KeyRelease>", lambda _e: self._set_label())
+
+        options = ttk.Frame(body)
+        options.pack(fill="x", pady=(10, 0))
+        ttk.Label(options, text="Dataset").pack(side="left")
+        default = self._existing[-1] if self._existing else self._stem()
+        self.dataset_var = tk.StringVar(value=default)
+        ttk.Combobox(options, textvariable=self.dataset_var, values=self._existing, width=28).pack(
+            side="left", padx=8
+        )
+        self.review_var = tk.BooleanVar(value=not self._existing)
+        ttk.Checkbutton(options, text="Check the columns first", variable=self.review_var).pack(
+            side="left", padx=12
+        )
+
+        buttons = ttk.Frame(body)
+        buttons.pack(fill="x", pady=(12, 0))
+        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="right")
+        ttk.Button(
+            buttons, text="Store versions", style="Accent.TButton", command=guarded(self._accept)
+        ).pack(side="right", padx=6)
+        win.bind("<Escape>", lambda _e: win.destroy())
+
+        self._fill()
+        _modal(win, parent)
+
+    # --- helpers -----------------------------------------------------------
+
+    def _stem(self) -> str:
+        """Dataset name suggested by the oldest file."""
+        return self.versions[0].path.stem if self.versions else ""
+
+    def _selected(self) -> int | None:
+        """Index of the selected row."""
+        selection = self.tree.selection()
+        return int(selection[0]) if selection else None
+
+    def _fill(self, select: int | None = None) -> None:
+        """Show the versions in the list."""
+        self.tree.delete(*self.tree.get_children())
+        for index, version in enumerate(self.versions):
+            self.tree.insert(
+                "",
+                "end",
+                iid=str(index),
+                values=(
+                    index + 1,
+                    version.modified.strftime("%Y-%m-%d %H:%M"),
+                    version.path.name,
+                    version.label,
+                ),
+            )
+        if select is not None and 0 <= select < len(self.versions):
+            self.tree.selection_set(str(select))
+
+    def _show_label(self) -> None:
+        """Show the label of the selected row in the entry."""
+        index = self._selected()
+        self.label_var.set("" if index is None else self.versions[index].label)
+
+    def _set_label(self) -> None:
+        """Store the typed label for the selected row."""
+        index = self._selected()
+        if index is None:
+            return
+        self.versions[index] = with_label(self.versions[index], self.label_var.get())
+        self.tree.set(str(index), "label", self.versions[index].label)
+
+    def _add_files(self) -> None:
+        """Add more workbooks and keep the date order."""
+        chosen = filedialog.askopenfilenames(
+            parent=self.window,
+            title="Add workbooks",
+            filetypes=WORKBOOKS,
+            initialdir=str(self._initial_dir) if self._initial_dir else None,
+        )
+        known = {v.path for v in self.versions}
+        new = [Path(p) for p in chosen if Path(p) not in known]
+        if new:
+            self.versions = sort_by_date(self.versions + plan_versions(new))
+            self._fill()
+
+    def _move(self, step: int) -> None:
+        """Move the selected row up or down."""
+        index = self._selected()
+        if index is None:
+            return
+        target = index + step
+        if 0 <= target < len(self.versions):
+            self.versions[index], self.versions[target] = (
+                self.versions[target],
+                self.versions[index],
+            )
+            self._fill(select=target)
+
+    def _sort(self) -> None:
+        """Order the rows by date again."""
+        self.versions = sort_by_date(self.versions)
+        self._fill()
+
+    def _remove(self) -> None:
+        """Remove the selected row."""
+        index = self._selected()
+        if index is not None:
+            del self.versions[index]
+            self._fill(select=min(index, len(self.versions) - 1))
+
+    def _accept(self) -> None:
+        """Close the dialog with the chosen versions."""
+        if not self.versions:
+            raise InputError("Add at least one file.")
+        dataset = self.dataset_var.get().strip()
+        if not dataset:
+            raise InputError("Give the dataset a name.")
+        self.result = AddRequest(tuple(self.versions), dataset, bool(self.review_var.get()))
+        self.window.destroy()
