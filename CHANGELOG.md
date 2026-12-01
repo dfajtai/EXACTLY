@@ -32,6 +32,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
   processes are replaced, `--break-lock` overrides; exit code 5.
 - `exactly export-definition OUTPUT`: writes the stored definition as JSON.
 
+- Catalog and batch mode (M7): `exactly catalog add|list|edit|remove` keeps a
+  list of tracked workbooks (fingerprint, project, definition, note);
+  `exactly update [ID ... | --all] [--dry-run]` snapshots every changed one,
+  `exactly compare ... --output-dir DIR` writes a report per entry. One failing
+  entry does not stop the others; exit code 6 if any failed. Catalog file:
+  `--catalog` / `EXACTLY_CATALOG`, default in the user data folder.
+
 ### Changed
 
 - Default project file is `project.exactly` (was `exactly.db`; use `--db`).

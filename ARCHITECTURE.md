@@ -361,7 +361,7 @@ exactly history KEY   [--dataset NAME] [--db PATH]   # all changes of one row
   replaced.
 - Exit codes: `0` ok, `1` changes found (only for `diff --exit-code`),
   `2` usage or input error, `3` database error, `4` unexpected error,
-  `5` project is locked, `130` interrupted. Errors go to stderr as one clear line; see 5.1.
+  `5` project is locked, `6` a batch run had failing entries, `130` interrupted. Errors go to stderr as one clear line; see 5.1.
 
 ## 10. Excel compatibility
 
@@ -454,7 +454,7 @@ version is irrelevant. What matters is the file.
 | M4 | HTML report | Self-contained HTML file (no scripts, no external resources), highlights changed cells. **Done.** |
 | M5 | Definition | A definition (table range, column types, key, ignored columns) can be inferred, saved as JSON and used by `snapshot` and `diff`. See section 15. **Done** (stored definition: M6; per-column tolerance and case options: later). |
 | M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. **Done** (see 15.5.3). |
-| M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. |
+| M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. **Done** (see 16.7). |
 | M8 | GUI | Definition editor, catalog and report viewer on top of the same services (tkinter). See section 15.6. |
 | M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). |
 
@@ -483,7 +483,7 @@ version is irrelevant. What matters is the file.
 
 ## 15. Definitions, types and the project file (design for M5 to M8)
 
-Status: **planned**. Written down before any code, so the data model is
+Status: **implemented in M7** except for the points listed in 16.7. Written down before any code, so the data model is
 settled first and the GUI becomes a thin layer on top of it.
 
 ### 15.1 Why
@@ -846,3 +846,32 @@ exactly compare [ID ... | --all] [--output-dir DIR]
 - Network shares and files kept open by Excel (shared reads can fail on
   Windows): the reader copies into memory, a locked file is reported for the
   entry and retried on the next run.
+
+### 16.7 What M7 implements
+
+- `catalog add|list|edit|remove`, `update [ID ... | --all] [--dry-run]`,
+  `compare [ID ... | --all] --output-dir DIR [--format html|text] [--exit-code]`.
+  `--catalog PATH` / `EXACTLY_CATALOG`, default as in 16.3. Read commands
+  never create the catalog. Paths are stored absolute.
+- An entry stores the definition **file** path, table id, key columns and
+  dataset, not a copy of the definition (the project keeps the copy per
+  snapshot, 15.5).
+- `add` only registers (the workbook must exist, a new project needs a key
+  or a definition key); the project is created by the first `update`.
+- `update` per entry: disabled -> skipped; missing file -> failed; same size
+  and time as last seen -> unchanged without reading the file; otherwise
+  SHA-256; same hash, or data equal to the latest snapshot
+  (`DuplicateSnapshotError`) -> unchanged; else a snapshot, and the
+  fingerprint, dataset and snapshot number are stored. Because times have
+  one-second resolution, the cheap check is trusted only if the file was
+  already two seconds older than the last look; younger files are hashed.
+- Failures (missing file, locked project, bad definition, storage) are per
+  entry; the run continues and ends with exit code 6. `--dry-run` writes
+  nothing (it does not even update the last-checked time).
+- `compare` writes `<name>_<old>-<new>.html|txt` for the newest two snapshots
+  of each entry's dataset; fewer than two is reported as skipped.
+- File owner is read on POSIX systems only (`os.stat`); on Windows it stays
+  empty (the Win32 security API is not implemented).
+- Not done: `catalog scan`, re-linking moved files by hash (a moved file is
+  reported as missing; `catalog edit --path` re-links by hand), `update
+  --compare`, `catalog list` status beyond the cheap size/time check.

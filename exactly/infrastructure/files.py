@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -52,3 +53,17 @@ def file_facts(path: Path) -> tuple[int, str]:
         raise InputError(f"Cannot read '{path}': {exc.strerror or exc}.") from exc
     modified = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)
     return stat.st_size, modified.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def file_owner(path: Path) -> str | None:
+    """Return the name of the file's owner, if the platform tells it.
+
+    Best effort and informational only. Implemented for POSIX systems; on
+    Windows it returns ``None``.
+    """
+    try:
+        import pwd
+
+        return pwd.getpwuid(os.stat(path).st_uid).pw_name
+    except (ImportError, KeyError, OSError):
+        return None

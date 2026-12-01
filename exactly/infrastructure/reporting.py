@@ -9,6 +9,7 @@ import html
 import json
 from collections.abc import Sequence
 
+from exactly.domain.catalog import CatalogEntry, EntryResult
 from exactly.domain.definition import ColumnRole
 from exactly.domain.models import (
     CellValue,
@@ -424,4 +425,45 @@ def format_suggestion(suggestion: TableSuggestion, rows: int, saved_to: str) -> 
     else:
         lines.append("No key chosen: no column has unique, non-empty values. Use a composite key.")
     lines.append("Review the file, then use it with --definition.")
+    return "\n".join(lines) + "\n"
+
+
+def format_catalog(rows: Sequence[tuple[CatalogEntry, str]]) -> str:
+    """List catalog entries with their status."""
+    if not rows:
+        return "The catalog is empty.\n"
+    lines = []
+    for entry, status in rows:
+        lines.append(f"{entry.id:>3}  {status:<9}  {entry.name}")
+        lines.append(f"       file:    {entry.source_path}")
+        lines.append(f"       project: {entry.project_path}")
+        if entry.definition_path:
+            lines.append(f"       definition: {entry.definition_path}")
+        seen = [
+            f"{label} {value}"
+            for label, value in (
+                ("dataset", entry.dataset),
+                ("snapshot", entry.last_snapshot),
+                ("owner", entry.owner),
+                ("checked", entry.last_checked),
+            )
+            if value is not None
+        ]
+        if seen:
+            lines.append(f"       {', '.join(seen)}")
+        if entry.note:
+            lines.append(f"       note: {entry.note}")
+    return "\n".join(lines) + "\n"
+
+
+def format_batch(results: Sequence[EntryResult]) -> str:
+    """Summarize a batch run: one line per entry, then counts by status."""
+    if not results:
+        return "No catalog entries to process.\n"
+    lines = [f"{r.entry_id:>3}  {r.status:<12}  {r.name}  {r.message}".rstrip() for r in results]
+    counts: dict[str, int] = {}
+    for result in results:
+        counts[result.status] = counts.get(result.status, 0) + 1
+    lines.append("")
+    lines.append("Summary: " + ", ".join(f"{n} {status}" for status, n in sorted(counts.items())))
     return "\n".join(lines) + "\n"

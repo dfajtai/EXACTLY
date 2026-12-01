@@ -79,6 +79,12 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
 - `exactly compact` rewrites the file safely and keeps `--backups N` copies
   (`.bak1` newest, default 3, `0` = none). `exactly export-definition out.json`
   writes the stored definition.
+- Many workbooks, one run: register them with `exactly catalog add FILE
+  --project P.exactly --key ID`, then `exactly update --all` snapshots those
+  that changed and `exactly compare --all --output-dir reports` writes a report
+  for each (`--dry-run` shows what would happen). Suitable for the Windows Task
+  Scheduler; exit code 6 means some entries failed. The catalog file is set with
+  `--catalog` or `EXACTLY_CATALOG`.
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
   full log. Run `exactly COMMAND --help` for all options.
 

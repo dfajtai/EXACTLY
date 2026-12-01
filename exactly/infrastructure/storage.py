@@ -1,6 +1,6 @@
 """SQLite adapter: stores datasets and their snapshots.
 
-This is the only module that imports ``sqlite3``. All SQL uses bound
+With ``infrastructure/catalog.py`` this is the only module that imports ``sqlite3``. All SQL uses bound
 parameters. Every ``sqlite3.Error`` is translated into ``StorageError``.
 
 Layout (see ARCHITECTURE.md): a *dataset* is a named series of *snapshots* of
@@ -29,7 +29,7 @@ from exactly.domain.models import (
     SourceInfo,
     Table,
 )
-from exactly.errors import InputError, StorageError
+from exactly.errors import DuplicateSnapshotError, InputError, StorageError
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ _SNAPSHOT_COLUMNS = """
 F = TypeVar("F", bound=Callable[..., Any])
 
 
-def _translated(method: F) -> F:
+def translated(method: F) -> F:
     """Turn ``sqlite3.Error`` raised by a store method into ``StorageError``."""
 
     @functools.wraps(method)
@@ -180,13 +180,13 @@ class SnapshotStore:
 
     # --- datasets ---------------------------------------------------------
 
-    @_translated
+    @translated
     def dataset_names(self) -> list[str]:
         """Return all dataset names, sorted."""
         rows = self._conn.execute("SELECT name FROM dataset ORDER BY name").fetchall()
         return [row[0] for row in rows]
 
-    @_translated
+    @translated
     def key_columns(self, dataset: str) -> tuple[str, ...] | None:
         """Return the key columns of a dataset, or ``None`` if it does not exist."""
         row = self._conn.execute(
@@ -224,7 +224,7 @@ class SnapshotStore:
 
     # --- snapshots --------------------------------------------------------
 
-    @_translated
+    @translated
     def add_snapshot(
         self,
         dataset: str,
@@ -287,7 +287,7 @@ class SnapshotStore:
             ).fetchone()
             if latest is not None and latest[2] == source.content_sha256 and not force:
                 same = "is identical to" if latest[1] == source.sha256 else "has the same data as"
-                raise InputError(
+                raise DuplicateSnapshotError(
                     f"'{source.name}' {same} snapshot #{latest[0]} of dataset "
                     f"'{dataset}'. Use --force to store it anyway."
                 )
@@ -343,7 +343,7 @@ class SnapshotStore:
             row_count=len(table.rows),
         )
 
-    @_translated
+    @translated
     def list_snapshots(self, dataset: str) -> list[SnapshotInfo]:
         """Return the snapshots of a dataset, oldest first."""
         rows = self._conn.execute(
@@ -370,7 +370,7 @@ class SnapshotStore:
             else f"Dataset '{dataset}' has no snapshots."
         )
 
-    @_translated
+    @translated
     def load_table(self, dataset: str, seq: int) -> Table:
         """Load all rows of a snapshot as a table, in original file order."""
         info = self.get_snapshot(dataset, seq)
@@ -383,7 +383,7 @@ class SnapshotStore:
         ).fetchall()
         return Table(columns=info.columns, rows=tuple(decode(row[0]) for row in rows))
 
-    @_translated
+    @translated
     def definition_json(self, dataset: str, seq: int) -> str | None:
         """Return the definition a snapshot was taken with, as JSON text.
 
@@ -402,7 +402,7 @@ class SnapshotStore:
         ).fetchone()
         return None if row is None else row[0]
 
-    @_translated
+    @translated
     def find_rows(self, dataset: str, seq: int, keys: Sequence[Key]) -> list[tuple[CellValue, ...]]:
         """Return the rows of one snapshot whose key equals one of ``keys``.
 

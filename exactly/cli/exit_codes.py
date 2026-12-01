@@ -10,6 +10,7 @@ EXIT_USAGE = 2  # bad command line or bad input file
 EXIT_STORAGE = 3  # database problem
 EXIT_INTERNAL = 4  # unexpected error, i.e. a bug
 EXIT_LOCKED = 5  # project is locked by another work session
+EXIT_BATCH_FAILED = 6  # a batch run finished, but some entries failed
 EXIT_INTERRUPTED = 130  # Ctrl+C, the shell convention
 
 

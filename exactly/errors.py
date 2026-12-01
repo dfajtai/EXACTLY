@@ -27,6 +27,10 @@ class InputError(ExactlyError):
     """
 
 
+class DuplicateSnapshotError(InputError):
+    """The data equals the latest snapshot of the dataset, so nothing was stored."""
+
+
 class StorageError(ExactlyError):
     """The snapshot database could not be opened, read or written."""
 

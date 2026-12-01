@@ -14,13 +14,16 @@ import sys
 from collections.abc import Callable, Sequence
 
 from exactly import display_version
+from exactly.cli.commands import catalog as catalog_command
 from exactly.cli.commands import compact as compact_command
+from exactly.cli.commands import compare as compare_command
 from exactly.cli.commands import define as define_command
 from exactly.cli.commands import diff as diff_command
 from exactly.cli.commands import export_definition as export_definition_command
 from exactly.cli.commands import history as history_command
 from exactly.cli.commands import log as log_command
 from exactly.cli.commands import snapshot as snapshot_command
+from exactly.cli.commands import update as update_command
 from exactly.cli.exit_codes import (
     EXIT_INTERNAL,
     EXIT_INTERRUPTED,
@@ -43,6 +46,9 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "diff": diff_command.run,
     "history": history_command.run,
     "compact": compact_command.run,
+    "catalog": catalog_command.run,
+    "update": update_command.run,
+    "compare": compare_command.run,
     "export-definition": export_definition_command.run,
 }
 

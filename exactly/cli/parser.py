@@ -10,6 +10,7 @@ from exactly import display_version
 from exactly.domain.definition import CellRange, parse_range
 from exactly.domain.normalize import normalize_name
 from exactly.errors import InputError
+from exactly.infrastructure.catalog import default_catalog_path
 
 DEFAULT_DB = Path("project.exactly")
 BACKUPS_ENV = "EXACTLY_BACKUPS"
@@ -41,6 +42,9 @@ def build_parser() -> argparse.ArgumentParser:
     _add_history_command(subparsers)
     _add_compact_command(subparsers)
     _add_export_definition_command(subparsers)
+    _add_catalog_command(subparsers)
+    _add_update_command(subparsers)
+    _add_compare_command(subparsers)
     return parser
 
 
@@ -331,3 +335,110 @@ def _add_export_definition_command(
         help="snapshot number (default: the latest)",
     )
     _add_logging_options(export, top_level=False)
+
+
+def _add_catalog_option(parser: argparse.ArgumentParser) -> None:
+    """Add ``--catalog``, shared by every command using the catalog."""
+    default = default_catalog_path()
+    parser.add_argument(
+        "--catalog",
+        type=Path,
+        default=default,
+        metavar="PATH",
+        help=f"catalog of tracked workbooks (default: {default}; or set EXACTLY_CATALOG)",
+    )
+
+
+def _add_catalog_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Define ``exactly catalog add|list|edit|remove``."""
+    catalog = subparsers.add_parser(
+        "catalog",
+        help="register, list, edit and remove tracked workbooks",
+        description=(
+            "The catalog lists the workbooks the program tracks and the project each "
+            "belongs to, so 'update' and 'compare' can process them all in one run."
+        ),
+    )
+    actions = catalog.add_subparsers(dest="catalog_action", metavar="ACTION", required=True)
+
+    add = actions.add_parser("add", help="register a workbook")
+    add.add_argument("file", type=Path, help="the workbook (.xlsx, .xlsm)")
+    add.add_argument("--project", type=Path, required=True, metavar="PATH", help="project file")
+    _add_definition_options(add)
+    _add_key_option(add, "key column (needed for a new project without a definition key)")
+    add.add_argument("--name", metavar="NAME", help="display name (default: the file name)")
+    add.add_argument("--dataset", metavar="NAME", help="dataset name in the project")
+    add.add_argument("--note", metavar="TEXT", help="free text")
+    _add_catalog_option(add)
+    _add_logging_options(add, top_level=False)
+
+    listing = actions.add_parser("list", help="list entries with their status")
+    _add_catalog_option(listing)
+    _add_logging_options(listing, top_level=False)
+
+    edit = actions.add_parser("edit", help="change an entry")
+    edit.add_argument("id", type=int, help="entry number")
+    edit.add_argument("--path", type=Path, metavar="FILE", help="new location of the workbook")
+    edit.add_argument("--project", type=Path, metavar="PATH", help="another project file")
+    edit.add_argument("--definition", type=Path, metavar="FILE", help="another definition file")
+    edit.add_argument("--name", metavar="NAME", help="new display name")
+    edit.add_argument("--note", metavar="TEXT", help="new note")
+    state = edit.add_mutually_exclusive_group()
+    state.add_argument("--enable", action="store_true", help="include in batch runs")
+    state.add_argument("--disable", action="store_true", help="skip in batch runs")
+    _add_catalog_option(edit)
+    _add_logging_options(edit, top_level=False)
+
+    remove = actions.add_parser(
+        "remove", help="remove the registration (files and history stay untouched)"
+    )
+    remove.add_argument("id", type=int, help="entry number")
+    _add_catalog_option(remove)
+    _add_logging_options(remove, top_level=False)
+
+
+def _add_entry_selection(parser: argparse.ArgumentParser) -> None:
+    """Add the entry ids and ``--all``."""
+    parser.add_argument("ids", nargs="*", type=int, metavar="ID", help="entry numbers")
+    parser.add_argument("--all", action="store_true", help="every entry of the catalog")
+
+
+def _add_update_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Define ``exactly update``."""
+    update = subparsers.add_parser(
+        "update",
+        help="take a snapshot of every registered workbook that changed",
+        description=(
+            "For each selected, enabled entry: if the file changed, store a snapshot in "
+            "its project. One failing entry does not stop the others. Exit code 6 if "
+            "any entry failed."
+        ),
+    )
+    _add_entry_selection(update)
+    update.add_argument("--dry-run", action="store_true", help="only report what would be done")
+    update.add_argument("--no-author", action="store_true", help="do not store author names")
+    _add_catalog_option(update)
+    _add_write_options(update)
+    _add_logging_options(update, top_level=False)
+
+
+def _add_compare_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Define ``exactly compare``."""
+    compare = subparsers.add_parser(
+        "compare",
+        help="write a report of the latest change for registered workbooks",
+        description=(
+            "For each selected entry, compare its newest snapshot with the previous one "
+            "and write one report file into --output-dir."
+        ),
+    )
+    _add_entry_selection(compare)
+    compare.add_argument(
+        "--output-dir", type=Path, required=True, metavar="DIR", help="folder for the reports"
+    )
+    compare.add_argument("--format", choices=("html", "text"), default="html")
+    compare.add_argument(
+        "--exit-code", action="store_true", help="exit with 1 if any entry has differences"
+    )
+    _add_catalog_option(compare)
+    _add_logging_options(compare, top_level=False)
