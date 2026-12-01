@@ -491,7 +491,7 @@ version used in the release notes.
 | M5 | Definition | A definition (table range, column types, key, ignored columns) can be inferred, saved as JSON and used by `snapshot` and `diff`. See section 15. **Done** (stored definition: M6; per-column tolerance and case options: later). |
 | M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. **Done** (see 15.5.3). |
 | M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. **Done** (see 16.7). |
-| M8 | GUI | Versions, catalog, definition editor, settings and report viewer on top of the same services (tkinter). See section 15.6. **Done** (see 15.6.1 and 16.8); Windows not yet tried. |
+| M8 | GUI | Versions, catalog, definition editor, settings and report viewer on top of the same services (tkinter). See section 15.6. **Done** (see 15.6.1 and 16.8); tried by the user on Windows (works well, one start-up crash on 3.8 was found and fixed). |
 | M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). **Done on Windows (reported by the user)**: build, smoke test and the GUI were run by hand on Windows 7 SP1 (VM); details of the UCRT update and of antivirus behaviour were not recorded (see 11.1). |
 
 ## 14. Risks and open questions
@@ -872,8 +872,10 @@ current design is built around the project.
   definition, drag and drop, showing the history of one row or the stored file
   properties, compacting and restoring backups from the window, a windowless
   executable, a translated interface (English only). The window has been
-  tried under Python 3.10 / Tk 8.6 on Linux; the Python 3.8 test environment
-  there has no tkinter, and nothing has been seen on Windows yet.
+  tried under Python 3.10 / Tk 8.6 on Linux and, by the user, on Windows 7 with
+  Python 3.8 (works well; the one start-up crash found there was fixed and is
+  now covered by an import test). The Python 3.8 test environment on Linux has
+  no tkinter, so widgets are not covered by automated tests, only the logic.
 
 ### 15.7 Decisions and open points
 
