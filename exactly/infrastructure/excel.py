@@ -68,6 +68,23 @@ def read_table(
     return read_workbook(path, sheet, header_row, cell_range)[0]
 
 
+def list_sheets(path: Path) -> list[str]:
+    """Return the worksheet names of a workbook, in file order.
+
+    Raises:
+        InputError: If the file is missing, unsupported, unreadable or password
+            protected, or holds no worksheets.
+    """
+    workbook = _open_workbook(_read_file(path), path)
+    try:
+        names = [worksheet.title for worksheet in workbook.worksheets]
+    finally:
+        workbook.close()
+    if not names:
+        raise InputError("The workbook contains no worksheets.")
+    return names
+
+
 def read_workbook(
     path: Path,
     sheet: str | None = None,

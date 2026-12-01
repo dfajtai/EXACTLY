@@ -85,6 +85,9 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   for each (`--dry-run` shows what would happen). Suitable for the Windows Task
   Scheduler; exit code 6 means some entries failed. The catalog file is set with
   `--catalog` or `EXACTLY_CATALOG`.
+- `exactly gui` opens a window to edit a definition on a preview of the
+  workbook, store snapshots and show reports (needs tkinter, part of the
+  normal Windows Python installer).
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
   full log. Run `exactly COMMAND --help` for all options.
 

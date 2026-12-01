@@ -45,6 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_catalog_command(subparsers)
     _add_update_command(subparsers)
     _add_compare_command(subparsers)
+    _add_gui_command(subparsers)
     return parser
 
 
@@ -442,3 +443,15 @@ def _add_compare_command(subparsers: argparse._SubParsersAction[argparse.Argumen
     )
     _add_catalog_option(compare)
     _add_logging_options(compare, top_level=False)
+
+
+def _add_gui_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Define ``exactly gui``."""
+    gui = subparsers.add_parser(
+        "gui",
+        help="open the graphical interface (definition editor and project browser)",
+        description="Edit definitions on a preview of the workbook, store snapshots, show reports.",
+    )
+    gui.add_argument("file", nargs="?", type=Path, help="a workbook to open at start")
+    gui.add_argument("--project", type=Path, metavar="PATH", help="a project to open at start")
+    _add_logging_options(gui, top_level=False)

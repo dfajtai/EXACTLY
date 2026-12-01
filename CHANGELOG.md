@@ -39,6 +39,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
   entry does not stop the others; exit code 6 if any failed. Catalog file:
   `--catalog` / `EXACTLY_CATALOG`, default in the user data folder.
 
+- GUI (M8, tkinter): `exactly gui` with a definition editor (preview, sheet and
+  range, type and role per column, problems, save/load definition, take
+  snapshot) and a project browser (snapshot list, HTML report in the browser,
+  export definition).
+
 ### Changed
 
 - Default project file is `project.exactly` (was `exactly.db`; use `--db`).

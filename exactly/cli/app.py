@@ -20,6 +20,7 @@ from exactly.cli.commands import compare as compare_command
 from exactly.cli.commands import define as define_command
 from exactly.cli.commands import diff as diff_command
 from exactly.cli.commands import export_definition as export_definition_command
+from exactly.cli.commands import gui as gui_command
 from exactly.cli.commands import history as history_command
 from exactly.cli.commands import log as log_command
 from exactly.cli.commands import snapshot as snapshot_command
@@ -49,6 +50,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "catalog": catalog_command.run,
     "update": update_command.run,
     "compare": compare_command.run,
+    "gui": gui_command.run,
     "export-definition": export_definition_command.run,
 }
 

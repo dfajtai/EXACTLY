@@ -455,7 +455,7 @@ version is irrelevant. What matters is the file.
 | M5 | Definition | A definition (table range, column types, key, ignored columns) can be inferred, saved as JSON and used by `snapshot` and `diff`. See section 15. **Done** (stored definition: M6; per-column tolerance and case options: later). |
 | M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. **Done** (see 15.5.3). |
 | M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. **Done** (see 16.7). |
-| M8 | GUI | Definition editor, catalog and report viewer on top of the same services (tkinter). See section 15.6. |
+| M8 | GUI | Definition editor, catalog and report viewer on top of the same services (tkinter). See section 15.6. **Done** for editor and project browser (see 15.6.1); catalog screen later. |
 | M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). |
 
 ## 14. Risks and open questions
@@ -735,6 +735,30 @@ something longer than one transaction is going on.
   3. Save the definition; take a snapshot; pick two snapshots and show the
      HTML report (section 9, M4) in the system browser.
 - The CLI stays complete; the GUI is a convenience, not the only way in.
+
+### 15.6.1 What M8 implements
+
+`exactly gui [FILE] [--project PATH]` opens one window with two tabs.
+
+- **Definition**: open a workbook, pick sheet, header row and range
+  (Reload), see the first 15 rows, edit type and role per column in a table
+  (with the reason and samples of the suggestion), see values that do not fit
+  inline, load or save a definition file, take a snapshot into a project.
+  Types and roles already chosen survive a layout change (matched by column
+  name). A snapshot needs at least one `key` column.
+- **Project**: open a project, list all snapshots; select one (compared with
+  the previous) or two of one dataset and open the HTML report in the system
+  browser; export the definition stored with a snapshot.
+- Layering as designed: `gui/editor.py` and `gui/project.py` hold state and
+  call the services and need no display (tested); `gui/app.py` is only
+  widgets and event wiring. Errors become message boxes, never a crash.
+- `tkinter` is imported lazily; without it (or without a display) the
+  command stops with an error and the rest of the program is unaffected.
+- Not done: catalog screen (use `exactly catalog`), a lock held for the whole
+  GUI session (snapshots take the normal short lock), confirmation for
+  `exclude`, editing several tables of one definition. The window was
+  smoke-tested under Python 3.10 / Tk 8.6 on Linux; the Python 3.8 test
+  environment has no tkinter, so Windows 7 is untested.
 
 ### 15.7 Decisions and open points
 
