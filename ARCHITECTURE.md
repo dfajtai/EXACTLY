@@ -138,6 +138,7 @@ Rules:
   | --- | --- | --- |
   | `InputError` | `exactly: error: <message>` | 2 |
   | `StorageError` | `exactly: error: <message>` | 3 |
+  | `LockedError` | `exactly: error: <message>` | 5 |
   | other `ExactlyError` | `exactly: error: <message>` | 4 |
   | `KeyboardInterrupt` | `exactly: error: Interrupted.` | 130 |
   | any other exception | generic "unexpected error, this is a bug" + hint | 4 |
@@ -233,7 +234,7 @@ purpose).
 
 ## 8. Storage
 
-One SQLite file (default `exactly.db` in the working directory, `--db` to
+One SQLite file (default `project.exactly` in the working directory, `--db` to
 change). Standard library `sqlite3`, parameterized queries only.
 
 ```sql
@@ -286,7 +287,9 @@ Decisions:
   was only saved again.
 - Changes are not stored, they are always derived. No second source of truth.
 - `schema_version` allows later migrations without guessing. A database with
-  another version is refused with a clear message; no migration exists yet.
+  another version is refused with a clear message. Version 2 is upgraded to
+  3 by writing commands (15.5.3); version 3 adds the `definition` table
+  (`id`, `body` JSON unique, `created_at`) and `snapshot.definition_id`.
 - `row_key` is deliberately not unique: rows with a blank or duplicated key
   are stored as they are, so no data is lost, and excluded only when
   comparing.
@@ -358,7 +361,7 @@ exactly history KEY   [--dataset NAME] [--db PATH]   # all changes of one row
   replaced.
 - Exit codes: `0` ok, `1` changes found (only for `diff --exit-code`),
   `2` usage or input error, `3` database error, `4` unexpected error,
-  `130` interrupted. Errors go to stderr as one clear line; see 5.1.
+  `5` project is locked, `130` interrupted. Errors go to stderr as one clear line; see 5.1.
 
 ## 10. Excel compatibility
 
@@ -450,7 +453,7 @@ version is irrelevant. What matters is the file.
 | M3 | Store | `snapshot`, `log`, `diff 1 2`, `history` work against SQLite. **Done.** |
 | M4 | HTML report | Self-contained HTML file (no scripts, no external resources), highlights changed cells. **Done.** |
 | M5 | Definition | A definition (table range, column types, key, ignored columns) can be inferred, saved as JSON and used by `snapshot` and `diff`. See section 15. **Done** (stored definition: M6; per-column tolerance and case options: later). |
-| M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. |
+| M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. **Done** (see 15.5.3). |
 | M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. |
 | M8 | GUI | Definition editor, catalog and report viewer on top of the same services (tkinter). See section 15.6. |
 | M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). |
@@ -624,8 +627,8 @@ exactly diff 1 2                                      # uses the stored definiti
   so monthly files with different names land in one dataset.
 - A key chosen by `define` only when exactly one column qualifies (text or
   whole numbers, filled, unique); otherwise the candidates are listed.
-- Until the definition is stored with the snapshots (M6), `diff 1 2` needs
-  `--definition` to leave ignored columns out.
+- Since M6 the definition is stored with every snapshot, so `diff 1 2` leaves
+  ignored columns out by itself; `--definition` overrides it.
 
 ### 15.5 Storage and the project file (M6)
 
@@ -643,7 +646,7 @@ exactly diff 1 2                                      # uses the stored definiti
   holds the definition(s) and all snapshots, so it can be reopened and
   moved as a unit. No unpacking, atomic transactions.
   `exactly definition export/import` exchanges the definition as JSON for
-  sharing. A ZIP container (manifest, `definition.json`, `exactly.db`) is
+  sharing. A ZIP container (manifest, `definition.json`, `project.exactly`) is
   **postponed**; it can be added later as an export of the project, for
   example when attachments or reports should travel with the history.
   Default extension for new projects: `.exactly` (any path still works).
@@ -692,6 +695,29 @@ something longer than one transaction is going on.
   `--break-lock` overrides it explicitly. On a network share the process id
   cannot be checked, so the message is shown and the user decides.
 - New exit code 5: "project is locked".
+
+### 15.5.3 What M6 implements
+
+- Schema version 3 as described above. A version 2 file is upgraded by
+  writing commands (`snapshot`, `compact`) after a backup; read-only commands
+  refuse it with a message instead of modifying it.
+- Identical definitions are stored once (`definition.body` is unique);
+  `diff 1 2` uses the newer snapshot's stored definition and warns if the two
+  snapshots were taken with different ones.
+- `exactly compact`: upgrade, then `VACUUM INTO` a `.tmp` file, integrity
+  check, backup of the old file, `os.replace`. `--backups N` (or the
+  environment variable `EXACTLY_BACKUPS`, default 3) sets the number of
+  copies, 0 turns them off. Needs SQLite 3.27+ (Python 3.8 on Windows ships 3.31).
+- `exactly export-definition OUTPUT [--snapshot N]` writes the stored
+  definition as JSON. There is no separate import command: `--definition FILE`
+  on `snapshot` already imports a definition, and it is stored with that
+  snapshot.
+- Lock file `<project>.lock` as in 15.5.2, taken by `snapshot` and `compact`,
+  exit code 5, `--break-lock`. Stale detection uses the process id; the
+  Windows branch (Win32 `OpenProcess`) is written but not yet run on Windows.
+- Default project file name: `project.exactly`.
+- Not done: bulk deletion (does not exist yet), lock for `update` (M7) and the
+  GUI (M8).
 
 ### 15.6 GUI (M8)
 

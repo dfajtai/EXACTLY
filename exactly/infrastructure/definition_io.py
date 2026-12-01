@@ -51,6 +51,18 @@ def load_definition(path: Path) -> Definition:
     return definition
 
 
+def definition_from_json(text: str) -> Definition:
+    """Parse definition text that was stored in a project file.
+
+    Raises:
+        InputError: If the text is not a valid definition.
+    """
+    try:
+        return definition_from_dict(json.loads(text))
+    except ValueError as exc:
+        raise InputError(f"The stored definition is not valid JSON: {exc}.") from exc
+
+
 def save_definition(definition: Definition, path: Path) -> None:
     """Write a definition file.
 

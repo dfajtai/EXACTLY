@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 from exactly import display_version
@@ -10,7 +11,8 @@ from exactly.domain.definition import CellRange, parse_range
 from exactly.domain.normalize import normalize_name
 from exactly.errors import InputError
 
-DEFAULT_DB = Path("exactly.db")
+DEFAULT_DB = Path("project.exactly")
+BACKUPS_ENV = "EXACTLY_BACKUPS"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -37,6 +39,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_log_command(subparsers)
     _add_diff_command(subparsers)
     _add_history_command(subparsers)
+    _add_compact_command(subparsers)
+    _add_export_definition_command(subparsers)
     return parser
 
 
@@ -75,6 +79,37 @@ def _add_store_options(parser: argparse.ArgumentParser) -> None:
         "--dataset",
         metavar="NAME",
         help="dataset name (default: the only dataset in the database)",
+    )
+
+
+def _backups_count(text: str) -> int:
+    """Parse ``--backups``: a whole number, 0 or more."""
+    try:
+        value = int(text)
+    except ValueError:
+        value = -1
+    if value < 0:
+        raise argparse.ArgumentTypeError(
+            f"invalid backup count {text!r}: use 0 or a positive number"
+        )
+    return value
+
+
+def _add_write_options(parser: argparse.ArgumentParser) -> None:
+    """Add ``--backups`` and ``--break-lock``, shared by commands that write the project."""
+    default = os.environ.get(BACKUPS_ENV, "3")
+    parser.add_argument(
+        "--backups",
+        type=_backups_count,
+        default=_backups_count(default),
+        metavar="N",
+        help=f"backup copies to keep before risky changes, 0 = none "
+        f"(default: {default}, or set {BACKUPS_ENV})",
+    )
+    parser.add_argument(
+        "--break-lock",
+        action="store_true",
+        help="ignore an existing lock file of another work session",
     )
 
 
@@ -169,6 +204,7 @@ def _add_snapshot_command(subparsers: argparse._SubParsersAction[argparse.Argume
     _add_layout_options(snapshot)
     _add_definition_options(snapshot)
     _add_store_options(snapshot)
+    _add_write_options(snapshot)
     snapshot.add_argument("--label", metavar="TEXT", help="free text stored with the snapshot")
     snapshot.add_argument(
         "--force",
@@ -251,3 +287,47 @@ def _add_history_command(subparsers: argparse._SubParsersAction[argparse.Argumen
     history.add_argument("key", nargs="+", help="key value(s) of the row")
     _add_store_options(history)
     _add_logging_options(history, top_level=False)
+
+
+def _add_compact_command(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Define ``exactly compact``."""
+    compact = subparsers.add_parser(
+        "compact",
+        help="upgrade an older project file and rewrite it without free space",
+        description=(
+            "Rewrite the project file safely: a compacted copy is written and checked, "
+            "the old file is kept as a backup (--backups), then the copy replaces it."
+        ),
+    )
+    compact.add_argument(
+        "--db",
+        type=Path,
+        default=DEFAULT_DB,
+        metavar="PATH",
+        help=f"project file (default: {DEFAULT_DB})",
+    )
+    _add_write_options(compact)
+    _add_logging_options(compact, top_level=False)
+
+
+def _add_export_definition_command(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """Define ``exactly export-definition OUTPUT``."""
+    export = subparsers.add_parser(
+        "export-definition",
+        help="write the definition stored with a snapshot to a JSON file",
+        description=(
+            "Every snapshot remembers the definition it was taken with. Export it to "
+            "share it or to use it again with --definition."
+        ),
+    )
+    export.add_argument("output", type=Path, help="the JSON file to write")
+    _add_store_options(export)
+    export.add_argument(
+        "--snapshot",
+        type=int,
+        metavar="N",
+        help="snapshot number (default: the latest)",
+    )
+    _add_logging_options(export, top_level=False)

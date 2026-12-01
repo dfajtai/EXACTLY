@@ -29,3 +29,7 @@ class InputError(ExactlyError):
 
 class StorageError(ExactlyError):
     """The snapshot database could not be opened, read or written."""
+
+
+class LockedError(ExactlyError):
+    """The project is in use by another work session (see the lock file)."""

@@ -7,7 +7,16 @@ import pytest
 
 from exactly.domain.models import DocumentProperties, SourceInfo, Table
 from exactly.errors import InputError, StorageError
-from exactly.infrastructure.storage import SCHEMA_VERSION, SnapshotStore, decode, encode
+from exactly.infrastructure.storage import (
+    SCHEMA_VERSION,
+    SnapshotStore,
+    backup_path,
+    compact_file,
+    decode,
+    encode,
+    make_backup,
+    temp_path,
+)
 
 TABLE = Table(
     columns=("id", "name", "qty", "ok", "note"),
@@ -263,5 +272,106 @@ def test_older_schema_version_gets_a_clear_message(tmp_path: Path) -> None:
     connection.commit()
     connection.close()
 
-    with pytest.raises(StorageError, match="older, unreleased version"):
+    with pytest.raises(StorageError, match="too old to upgrade"):
         SnapshotStore(path)
+
+
+# --- definitions, backups, upgrade, compacting ---------------------------------
+
+
+def test_definition_is_stored_once_and_read_back(tmp_path: Path) -> None:
+    path = tmp_path / "x.db"
+    with SnapshotStore(path, create=True) as store:
+        for number in range(2):
+            store.add_snapshot(
+                "sales",
+                ("id",),
+                TABLE,
+                [0],
+                source(f"sha{number}"),
+                None,
+                "2024-05-01T10:00:00Z",
+                definition_json='{"d": 1}',
+            )
+        add(store, dataset="other", sha="z")
+        assert store.definition_json("sales", 2) == '{"d": 1}'
+        assert store.definition_json("other", 1) is None
+        count = store._conn.execute("SELECT COUNT(*) FROM definition").fetchone()[0]
+        assert count == 1
+
+
+needs_drop_column = pytest.mark.skipif(
+    sqlite3.sqlite_version_info < (3, 35), reason="test helper needs DROP COLUMN (SQLite 3.35)"
+)
+
+
+def make_old_database(path: Path) -> None:
+    """Build a version 2 database by removing what version 3 added."""
+    with SnapshotStore(path, create=True) as store:
+        add(store)
+    conn = sqlite3.connect(path)
+    conn.execute("ALTER TABLE snapshot DROP COLUMN definition_id")
+    conn.execute("DROP TABLE definition")
+    conn.execute("UPDATE schema_version SET version = 2")
+    conn.commit()
+    conn.close()
+
+
+@needs_drop_column
+def test_version_2_is_upgraded_by_writers_with_a_backup(tmp_path: Path) -> None:
+    path = tmp_path / "x.db"
+    make_old_database(path)
+
+    with pytest.raises(StorageError, match="schema version 2"):
+        SnapshotStore(path)  # readers never modify the file
+
+    with SnapshotStore(path, create=True) as store:
+        assert store.list_snapshots("sales")[0].seq == 1
+        assert store.definition_json("sales", 1) is None
+    assert backup_path(path, 1).is_file()
+    with SnapshotStore(path):  # now a normal version 3 file
+        pass
+
+
+@needs_drop_column
+def test_backups_can_be_turned_off(tmp_path: Path) -> None:
+    path = tmp_path / "x.db"
+    make_old_database(path)
+    with SnapshotStore(path, create=True, backups_keep=0):
+        pass
+    assert not backup_path(path, 1).exists()
+
+
+def test_backup_rotation_keeps_only_the_requested_number(tmp_path: Path) -> None:
+    path = tmp_path / "x.db"
+    with SnapshotStore(path, create=True) as store:
+        for number in range(1, 5):
+            add(store, sha=f"s{number}", content=f"c{number}")
+            make_backup(store._conn, path, 2)
+    assert backup_path(path, 1).is_file()
+    assert backup_path(path, 2).is_file()
+    assert not backup_path(path, 3).exists()
+    with SnapshotStore(backup_path(path, 1)) as newest, SnapshotStore(backup_path(path, 2)) as old:
+        assert len(newest.list_snapshots("sales")) == 4
+        assert len(old.list_snapshots("sales")) == 3
+
+
+def test_compact_replaces_the_file_and_keeps_data_and_backup(tmp_path: Path) -> None:
+    path = tmp_path / "x.db"
+    with SnapshotStore(path, create=True) as store:
+        add(store)
+    leftover = temp_path(path)
+    leftover.write_bytes(b"junk from a crash")
+
+    before, after = compact_file(path, keep=1)
+
+    assert before > 0 and after > 0
+    assert not leftover.exists()
+    assert backup_path(path, 1).is_file()
+    with SnapshotStore(path) as store:
+        assert store.load_table("sales", 1) == TABLE
+
+
+def test_compact_of_a_missing_file_is_an_input_error(tmp_path: Path) -> None:
+    with pytest.raises(InputError, match="does not exist"):
+        compact_file(tmp_path / "none.db")

@@ -23,8 +23,18 @@ versioning follows [Semantic Versioning](https://semver.org/).
   self-contained page, old values struck through, new values highlighted,
   added and removed rows coloured.
 
+- Project file (M6): schema version 3 stores the definition with every snapshot
+  (`diff 1 2` uses it to skip ignored columns). Older version 2 files are
+  upgraded by writing commands after a backup.
+- Safe saving: `exactly compact` writes and checks a copy before replacing the
+  file; backups `.bak1` to `.bakN` (`--backups N`, `EXACTLY_BACKUPS`, default 3).
+- Lock file `<project>.lock` for `snapshot` and `compact`; stale locks of dead
+  processes are replaced, `--break-lock` overrides; exit code 5.
+- `exactly export-definition OUTPUT`: writes the stored definition as JSON.
+
 ### Changed
 
+- Default project file is `project.exactly` (was `exactly.db`; use `--db`).
 - Version display is `v0.1.0.<commit id>` (`exactly --version`, debug log). The
   base version is raised by hand; the commit id is written by the `post-commit`
   hook and by `build.bat`. The automatic patch counter was removed.

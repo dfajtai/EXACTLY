@@ -23,6 +23,7 @@ def run(args: argparse.Namespace) -> int:
         InputError: For unusable input, an unusable definition or an identical,
             already stored file.
         StorageError: If the database cannot be used.
+        LockedError: If another work session holds the project lock.
     """
     table_def = load_definition(args.definition).table(args.table) if args.definition else None
     info = take_snapshot(
@@ -37,6 +38,8 @@ def run(args: argparse.Namespace) -> int:
         include_author=not args.no_author,
         cell_range=args.range,
         definition=table_def,
+        backups_keep=args.backups,
+        break_lock=args.break_lock,
     )
     sys.stdout.write(
         f"Stored snapshot #{info.seq} of dataset '{info.dataset}' "

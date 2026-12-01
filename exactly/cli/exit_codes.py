@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from exactly.errors import InputError, StorageError
+from exactly.errors import InputError, LockedError, StorageError
 
 EXIT_OK = 0
 EXIT_CHANGES = 1  # reserved: ``diff --exit-code`` when differences exist
 EXIT_USAGE = 2  # bad command line or bad input file
 EXIT_STORAGE = 3  # database problem
 EXIT_INTERNAL = 4  # unexpected error, i.e. a bug
+EXIT_LOCKED = 5  # project is locked by another work session
 EXIT_INTERRUPTED = 130  # Ctrl+C, the shell convention
 
 
@@ -23,6 +24,8 @@ def exit_code_for(exc: BaseException) -> int:
     """
     if isinstance(exc, InputError):
         return EXIT_USAGE
+    if isinstance(exc, LockedError):
+        return EXIT_LOCKED
     if isinstance(exc, StorageError):
         return EXIT_STORAGE
     return EXIT_INTERNAL

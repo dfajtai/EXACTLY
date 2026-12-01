@@ -146,16 +146,12 @@ def test_diff_of_snapshots_can_ignore_columns_with_a_definition(
         main(["snapshot", str(path), "--definition", str(definition_file), "--db", str(db)])
     capsys.readouterr()
 
-    main(["diff", "1", "2", "--db", str(db)])
-    plain = capsys.readouterr().out
-    code = main(
-        ["diff", "1", "2", "--db", str(db), "--definition", str(definition_file), "--exit-code"]
-    )
-    ignoring = capsys.readouterr().out
+    code = main(["diff", "1", "2", "--db", str(db), "--exit-code"])
+    stored = capsys.readouterr().out
 
-    assert "3 modified rows" in plain
     assert code == EXIT_CHANGES
-    assert "1 modified rows (1 cells)" in ignoring
+    assert "Ignored columns" in stored  # the definition stored with the snapshot is used
+    assert "1 modified rows (1 cells)" in stored
 
 
 def test_range_option_on_the_command_line(

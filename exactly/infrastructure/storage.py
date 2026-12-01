@@ -10,9 +10,11 @@ are never stored, they are always derived by comparing snapshots.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import logging
+import os
 import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
@@ -31,9 +33,15 @@ from exactly.errors import InputError, StorageError
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+DEFAULT_BACKUPS = 3
 
 _SCHEMA = """
+CREATE TABLE definition (
+    id         INTEGER PRIMARY KEY,
+    body       TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE dataset (
     id          INTEGER PRIMARY KEY,
     name        TEXT NOT NULL UNIQUE,
@@ -57,6 +65,7 @@ CREATE TABLE snapshot (
     doc_title     TEXT,
     doc_keywords  TEXT,
     columns       TEXT NOT NULL,
+    definition_id INTEGER REFERENCES definition(id),
     UNIQUE (dataset_id, seq)
 );
 CREATE TABLE snapshot_row (
@@ -109,18 +118,23 @@ class SnapshotStore:
 
     Use as a context manager so the file is always closed:
 
-    >>> with SnapshotStore(Path("exactly.db"), create=True) as store:  # doctest: +SKIP
+    >>> with SnapshotStore(Path("project.exactly"), create=True) as store:  # doctest: +SKIP
     ...     store.dataset_names()
     """
 
-    def __init__(self, path: Path, create: bool = False) -> None:
+    def __init__(
+        self, path: Path, create: bool = False, backups_keep: int = DEFAULT_BACKUPS
+    ) -> None:
         """Open the database.
 
         Args:
             path: Database file.
             create: Create the file and its tables if they do not exist.
                 Read-only commands pass ``False`` so a typo in ``--db`` does
-                not silently create an empty database.
+                not silently create an empty database. Writing commands pass
+                ``True``; only they upgrade an older database (after a backup).
+            backups_keep: How many backup copies to keep when an upgrade needs
+                one. ``0`` turns backups off.
 
         Raises:
             InputError: If ``create`` is false and the file does not exist.
@@ -132,6 +146,7 @@ class SnapshotStore:
                 f"Database '{path}' does not exist. Create it with 'exactly snapshot'."
             )
         self.path = path
+        self._backups_keep = backups_keep
         try:
             self._conn = sqlite3.connect(str(path))
         except sqlite3.Error as exc:
@@ -220,6 +235,7 @@ class SnapshotStore:
         label: str | None,
         taken_at: str,
         force: bool = False,
+        definition_json: str | None = None,
     ) -> SnapshotInfo:
         """Store a table as the next snapshot of a dataset, atomically.
 
@@ -235,6 +251,8 @@ class SnapshotStore:
             label: Optional free text.
             taken_at: UTC timestamp in ISO 8601.
             force: Store even if the content equals the latest snapshot.
+            definition_json: The table definition the snapshot was taken with,
+                as JSON text. Identical definitions are stored once.
 
         Returns:
             The metadata of the new snapshot.
@@ -275,11 +293,15 @@ class SnapshotStore:
                 )
             seq = 1 if latest is None else latest[0] + 1
 
+            definition_id = (
+                None if definition_json is None else self._definition_id(definition_json, taken_at)
+            )
             cursor = self._conn.execute(
                 "INSERT INTO snapshot (dataset_id, seq, taken_at, label, source_name, "
                 "source_sha256, content_sha256, source_size, source_modified, doc_creator, "
                 "doc_last_modified_by, doc_created, doc_modified, doc_title, doc_keywords, "
-                "columns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "columns, definition_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     dataset_id,
                     seq,
@@ -297,6 +319,7 @@ class SnapshotStore:
                     source.properties.title,
                     source.properties.keywords,
                     json.dumps(list(table.columns), ensure_ascii=False),
+                    definition_id,
                 ),
             )
             snapshot_id = cursor.lastrowid
@@ -361,6 +384,25 @@ class SnapshotStore:
         return Table(columns=info.columns, rows=tuple(decode(row[0]) for row in rows))
 
     @_translated
+    def definition_json(self, dataset: str, seq: int) -> str | None:
+        """Return the definition a snapshot was taken with, as JSON text.
+
+        Returns:
+            The stored text, or ``None`` if the snapshot was taken without a
+            definition.
+
+        Raises:
+            InputError: If the snapshot does not exist.
+        """
+        self.get_snapshot(dataset, seq)
+        row = self._conn.execute(
+            "SELECT f.body FROM snapshot s JOIN dataset d ON d.id = s.dataset_id "
+            "LEFT JOIN definition f ON f.id = s.definition_id WHERE d.name = ? AND s.seq = ?",
+            (dataset, seq),
+        ).fetchone()
+        return None if row is None else row[0]
+
+    @_translated
     def find_rows(self, dataset: str, seq: int, keys: Sequence[Key]) -> list[tuple[CellValue, ...]]:
         """Return the rows of one snapshot whose key equals one of ``keys``.
 
@@ -409,17 +451,48 @@ class SnapshotStore:
             raise StorageError(f"'{self.path}' is not an EXACTLY database.")
         row = self._conn.execute("SELECT version FROM schema_version").fetchone()
         version = None if row is None else row[0]
+        if version == SCHEMA_VERSION:
+            return
+        if version == 2:
+            self._upgrade_from_2(create)
+            return
         if version is not None and version < SCHEMA_VERSION:
             raise StorageError(
-                f"Database '{self.path}' has schema version {version}, but this program "
-                f"needs version {SCHEMA_VERSION}. It was created by an older, unreleased "
-                "version and cannot be upgraded; create a new database."
+                f"Database '{self.path}' has schema version {version}, which is too old to "
+                "upgrade; it was created by an unreleased version. Create a new database."
             )
-        if version != SCHEMA_VERSION:
+        raise StorageError(
+            f"Database '{self.path}' has schema version {version}, but this program "
+            f"supports version {SCHEMA_VERSION}. It was probably created by a newer version."
+        )
+
+    def _upgrade_from_2(self, allowed: bool) -> None:
+        """Upgrade a version 2 database to version 3, after a backup."""
+        if not allowed:
             raise StorageError(
-                f"Database '{self.path}' has schema version {version}, but this program "
-                f"supports version {SCHEMA_VERSION}. It was probably created by a newer version."
+                f"Database '{self.path}' uses the older schema version 2. "
+                "Run 'exactly compact' (or any command that stores data) to upgrade it; "
+                "a backup is made first."
             )
+        logger.warning("Upgrading database '%s' from schema version 2 to 3", self.path)
+        make_backup(self._conn, self.path, self._backups_keep)
+        with self._conn:
+            self._conn.execute(
+                "CREATE TABLE definition (id INTEGER PRIMARY KEY, "
+                "body TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL)"
+            )
+            self._conn.execute(
+                "ALTER TABLE snapshot ADD COLUMN definition_id INTEGER REFERENCES definition(id)"
+            )
+            self._conn.execute("UPDATE schema_version SET version = ?", (SCHEMA_VERSION,))
+
+    def _definition_id(self, body: str, created_at: str) -> int:
+        """Return the id of a stored definition text, adding it if it is new."""
+        self._conn.execute(
+            "INSERT OR IGNORE INTO definition (body, created_at) VALUES (?, ?)", (body, created_at)
+        )
+        row = self._conn.execute("SELECT id FROM definition WHERE body = ?", (body,)).fetchone()
+        return int(row[0])
 
 
 def _to_info(dataset: str, row: Sequence[Any]) -> SnapshotInfo:
@@ -452,3 +525,124 @@ def _to_info(dataset: str, row: Sequence[Any]) -> SnapshotInfo:
 def _quote(names: Sequence[str]) -> str:
     """Format column names for a message."""
     return ", ".join(f"'{name}'" for name in names)
+
+
+# --- backups and whole-file operations ---------------------------------------
+
+
+def backup_path(path: Path, number: int) -> Path:
+    """Return the file name of backup ``number`` (1 is the newest)."""
+    return path.with_name(f"{path.name}.bak{number}")
+
+
+def temp_path(path: Path) -> Path:
+    """Return the temporary file used while a project file is rewritten."""
+    return path.with_name(path.name + ".tmp")
+
+
+def make_backup(conn: sqlite3.Connection, path: Path, keep: int) -> Path | None:
+    """Copy an open database to ``<path>.bak1`` and rotate older copies.
+
+    The copy is made with SQLite's online backup API, so it is consistent.
+    It is checked before it replaces anything; the oldest copy beyond ``keep``
+    is deleted only after the new one is complete.
+
+    Args:
+        conn: Connection to the database being backed up.
+        path: The database file, which names the backups.
+        keep: Number of copies to keep. ``0`` does nothing.
+
+    Returns:
+        The path of the new backup, or ``None`` if backups are off.
+
+    Raises:
+        StorageError: If the backup cannot be written or fails its check.
+    """
+    if keep <= 0:
+        logger.debug("Backups are off; no copy of %s made", path)
+        return None
+    target = path.with_name(path.name + ".bak.tmp")
+    _remove(target)
+    try:
+        destination = sqlite3.connect(str(target))
+        try:
+            conn.backup(destination)
+        finally:
+            destination.close()
+        _check_integrity(target)
+        _rotate(path, keep)
+        os.replace(target, backup_path(path, 1))
+    except (sqlite3.Error, OSError) as exc:
+        _remove(target)
+        raise StorageError(f"Cannot back up '{path}': {exc}.") from exc
+    logger.info("Backup written: %s", backup_path(path, 1))
+    return backup_path(path, 1)
+
+
+def compact_file(path: Path, keep: int = DEFAULT_BACKUPS) -> tuple[int, int]:
+    """Rewrite a project file without free space, safely.
+
+    A compacted copy is written next to the project, checked, the old file is
+    backed up, and only then the copy replaces it (atomic on one volume). If
+    anything fails the original is untouched. A leftover temporary file from
+    an earlier crash is deleted first; it is never used.
+
+    Args:
+        path: The database file. No other connection may be open on it.
+        keep: Number of backups to keep, ``0`` for none.
+
+    Returns:
+        Size of the file before and after, in bytes.
+
+    Raises:
+        InputError: If the file does not exist.
+        StorageError: If compacting, checking or replacing fails.
+    """
+    if not path.is_file():
+        raise InputError(f"Database '{path}' does not exist.")
+    tmp = temp_path(path)
+    if tmp.exists():
+        logger.warning("Removing leftover temporary file %s from an earlier crash", tmp)
+        _remove(tmp)
+    before = path.stat().st_size
+    try:
+        conn = sqlite3.connect(str(path))
+        try:
+            conn.execute("VACUUM INTO ?", (str(tmp),))
+            _check_integrity(tmp)
+            make_backup(conn, path, keep)
+        finally:
+            conn.close()
+        os.replace(tmp, path)
+    except (sqlite3.Error, OSError) as exc:
+        _remove(tmp)
+        raise StorageError(f"Cannot compact '{path}': {exc}.") from exc
+    after = path.stat().st_size
+    logger.info("Compacted %s: %d -> %d bytes", path, before, after)
+    return before, after
+
+
+def _check_integrity(path: Path) -> None:
+    """Raise ``sqlite3.DatabaseError`` unless SQLite finds the file intact."""
+    conn = sqlite3.connect(str(path))
+    try:
+        result = conn.execute("PRAGMA integrity_check").fetchone()
+    finally:
+        conn.close()
+    if result is None or result[0] != "ok":
+        raise sqlite3.DatabaseError(f"integrity check of '{path}' failed")
+
+
+def _rotate(path: Path, keep: int) -> None:
+    """Shift ``.bak1..`` up by one, dropping what exceeds ``keep``, freeing ``.bak1``."""
+    _remove(backup_path(path, keep))
+    for number in range(keep - 1, 0, -1):
+        source = backup_path(path, number)
+        if source.exists():
+            os.replace(source, backup_path(path, number + 1))
+
+
+def _remove(path: Path) -> None:
+    """Delete a file if it exists."""
+    with contextlib.suppress(FileNotFoundError):
+        path.unlink()

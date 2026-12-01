@@ -12,6 +12,7 @@ from exactly.domain.definition import CellRange, TableDef
 from exactly.domain.differ import diff_tables
 from exactly.domain.models import DiffResult, Table
 from exactly.errors import InputError
+from exactly.infrastructure.definition_io import definition_from_json
 from exactly.infrastructure.excel import read_table
 from exactly.infrastructure.storage import SnapshotStore
 from exactly.services.definitions import Layout, apply_to_table, resolve_layout
@@ -91,7 +92,8 @@ def compare_snapshots(
         first: Number of the older snapshot.
         second: Number of the newer snapshot.
         definition: If given, its ignored columns are left out of the
-            comparison. Stored values are not converted again.
+            comparison. Without it, the definition stored with the newer
+            snapshot is used. Stored values are not converted again.
 
     Returns:
         The dataset name and the differences, using the dataset's key.
@@ -105,6 +107,18 @@ def compare_snapshots(
         keys = store.key_columns(name) or ()
         old = store.load_table(name, first)
         new = store.load_table(name, second)
+        old_text = store.definition_json(name, first)
+        new_text = store.definition_json(name, second)
+    if old_text != new_text:
+        logger.warning(
+            "Snapshots #%d and #%d of '%s' were taken with different definitions; "
+            "types or key columns may differ.",
+            first,
+            second,
+            name,
+        )
+    if definition is None and new_text is not None:
+        definition = definition_from_json(new_text).tables[0]
     ignored = definition.ignored_columns if definition else ()
     result = _diff(old, new, keys, ignored)
     logger.info(

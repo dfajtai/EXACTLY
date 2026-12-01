@@ -59,7 +59,7 @@ exactly diff old.xlsx new.xlsx --key OrderId                  # compare files, n
 exactly diff 1 2 --output report.html                         # HTML report (.html or --format html)
 ```
 
-- The database is the file `exactly.db` in the current folder (`--db PATH`).
+- The database is the file `project.exactly` in the current folder (`--db PATH`).
 - A dataset is named after the file unless `--dataset NAME` is given. The key
   column is needed once; later snapshots of the dataset reuse it.
 - Repeat `--key` for a composite key. Use `--sheet` and `--header-row` to pick
@@ -72,6 +72,13 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   `snapshot --no-author` leaves them out.
 - `exactly diff ... --exit-code` returns 1 if there are differences, for
   scripts. `--output PATH` writes the report to a file.
+- The project file holds the definition used for each snapshot and all
+  snapshots. Writing commands take a lock file (`project.exactly.lock`); if it
+  is left by a crashed run on this machine it is replaced, otherwise use
+  `--break-lock` after making sure nobody is working (exit code 5).
+- `exactly compact` rewrites the file safely and keeps `--backups N` copies
+  (`.bak1` newest, default 3, `0` = none). `exactly export-definition out.json`
+  writes the stored definition.
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
   full log. Run `exactly COMMAND --help` for all options.
 
