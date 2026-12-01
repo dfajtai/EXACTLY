@@ -48,6 +48,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   version information; `scripts\windows\smoke_test.bat` and
   `scripts/smoke_test.sh` run the whole flow on the sample files and check
   every exit code. The Windows build and the Windows 7 test are still open.
+- `scripts\windows\run-gui.bat` starts the GUI from source without a build.
 - `scripts\windows\gui.bat` starts the GUI; `shortcut.bat` (called by `build.bat`
   and `dev-build.bat`) creates `EXACTLY GUI.lnk`.
 - `scripts\windows\local-copy.bat`: copies the project to a local disk

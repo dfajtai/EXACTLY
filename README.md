@@ -85,7 +85,9 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   for each (`--dry-run` shows what would happen). Suitable for the Windows Task
   Scheduler; exit code 6 means some entries failed. The catalog file is set with
   `--catalog` or `EXACTLY_CATALOG`.
-- On Windows, `scripts\windows\gui.bat` starts the GUI (from `dist\exactly.exe`,
+- On Windows without a build: `scripts\windows\run.bat ARGS` runs any command and
+  `scripts\windows\run-gui.bat` starts the GUI from source (after `install.bat`).
+- `scripts\windows\gui.bat` starts the GUI (from `dist\exactly.exe`,
   else from source); `build.bat` also creates `EXACTLY GUI.lnk` in the project
   folder, which you can copy to the desktop (`shortcut.bat` makes it again).
 - `exactly gui` opens the window: "Add versions..." takes any number of saved
