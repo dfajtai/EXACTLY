@@ -847,6 +847,17 @@ current design is built around the project.
   earlier snapshots keep the definition they were taken with. The table is
   added to a version 3 project the first time a writing command opens it
   (older programs ignore it); read-only commands work without it.
+- **Backups.** *Backups...* lists the copies next to the project
+  (`<project>.bak1`, newest first) with date, size, number of versions in it and a
+  check (`ok` / `damaged`, read-only quick check). *Back up now* makes one
+  (at least one is kept even if the setting is 0), *Restore* replaces the project
+  with the selected copy after a confirmation (the backup is checked first and
+  stays; the project it replaces is kept as `<project>.before-restore`),
+  *Delete* removes a copy, *Check project* tests the project file, *Open folder*
+  shows it. Restore, backup and the write commands use the project lock. The
+  setting *Make a backup copy before storing new versions* (off by default,
+  because the copy of a large project takes time) makes one before each batch.
+  Logic: `services/backups.py`.
 - **Log tab.** The program's own log for this session (what was opened, stored,
   compared, warnings, and errors with their details), collected by a logging
   handler (`gui/logbuffer.py`) from every thread; level filter, follow, copy and
@@ -870,7 +881,7 @@ current design is built around the project.
 - **Not done:** a lock held for the whole GUI session (writes take the normal
   short lock), confirmation for `exclude`, editing several tables of one
   definition, drag and drop, showing the history of one row or the stored file
-  properties, compacting and restoring backups from the window, a windowless
+  properties, compacting from the window, a windowless
   executable, a translated interface (English only). The window has been
   tried under Python 3.10 / Tk 8.6 on Linux and, by the user, on Windows 7 with
   Python 3.8 (works well; the one start-up crash found there was fixed and is

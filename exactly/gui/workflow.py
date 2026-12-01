@@ -11,6 +11,7 @@ from pathlib import Path
 from exactly.domain.definition import TableDef
 from exactly.errors import DuplicateSnapshotError, ExactlyError, InputError, LockedError
 from exactly.infrastructure.storage import DEFAULT_BACKUPS
+from exactly.services.backups import backup_now
 from exactly.services.snapshot import take_snapshot
 
 DATE_FORMAT = "%Y-%m-%d"
@@ -101,6 +102,7 @@ def add_versions(
     versions: Sequence[Version],
     backups_keep: int = DEFAULT_BACKUPS,
     include_author: bool = True,
+    backup_first: bool = False,
     progress: Callable[[int, int, Version], None] | None = None,
 ) -> list[AddResult]:
     """Store the versions one after another as snapshots of a dataset.
@@ -115,6 +117,7 @@ def add_versions(
         versions: Versions in the order they should be stored.
         backups_keep: Backup copies to keep if the project has to be upgraded.
         include_author: Store the author names found in the workbooks.
+        backup_first: Make a backup copy of an existing project before storing.
         progress: Called before each version with ``(index, total, version)``.
 
     Returns:
@@ -123,6 +126,8 @@ def add_versions(
     Raises:
         LockedError: If another work session holds the project lock.
     """
+    if backup_first and project.is_file():
+        backup_now(project, backups_keep)
     results: list[AddResult] = []
     for index, version in enumerate(versions):
         if progress is not None:

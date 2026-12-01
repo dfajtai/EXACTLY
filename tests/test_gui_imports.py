@@ -14,6 +14,7 @@ import pytest
 
 MODULES = [
     "exactly.gui.app",
+    "exactly.gui.backup_dialog",
     "exactly.gui.catalog_panel",
     "exactly.gui.changes_panel",
     "exactly.gui.chart_dialog",

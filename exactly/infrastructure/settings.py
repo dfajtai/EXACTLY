@@ -32,12 +32,15 @@ class Settings:
         include_author: Store the author names found in workbooks.
         label_with_time: Put the time into the automatic version label
             (otherwise only the date).
+        backup_before_store: Make a backup copy of the project before new
+            versions are stored (safer, slower for large projects).
     """
 
     catalog_path: str | None = None
     backups_keep: int = 3
     include_author: bool = True
     label_with_time: bool = False
+    backup_before_store: bool = False
 
 
 def settings_path(environ: dict[str, str] | None = None) -> Path:
@@ -83,6 +86,7 @@ def load_settings(path: Path | None = None) -> Settings:
         ),
         include_author=_flag(data, "include_author", defaults.include_author),
         label_with_time=_flag(data, "label_with_time", defaults.label_with_time),
+        backup_before_store=_flag(data, "backup_before_store", defaults.backup_before_store),
     )
 
 
@@ -109,7 +113,11 @@ def save_settings(settings: Settings, path: Path | None = None) -> Path:
 
 
 def settings_from_values(
-    catalog_path: str, backups: str, include_author: bool, label_with_time: bool
+    catalog_path: str,
+    backups: str,
+    include_author: bool,
+    label_with_time: bool,
+    backup_before_store: bool = False,
 ) -> Settings:
     """Build settings from what was typed in a form.
 
@@ -124,6 +132,7 @@ def settings_from_values(
         backups_keep=int(text),
         include_author=include_author,
         label_with_time=label_with_time,
+        backup_before_store=backup_before_store,
     )
 
 

@@ -18,6 +18,7 @@ from tkinter import filedialog, font, messagebox, simpledialog, ttk
 from exactly import display_version
 from exactly.domain.definition import TableDef
 from exactly.errors import ExactlyError, InputError
+from exactly.gui.backup_dialog import BackupsDialog
 from exactly.gui.catalog import ProjectIndex
 from exactly.gui.catalog_panel import CatalogPanel
 from exactly.gui.changes import build_model
@@ -241,6 +242,9 @@ class App:
         ).pack(side="left")
         ttk.Button(buttons, text="Rename…", command=guarded(self.rename)).pack(side="left", padx=6)
         ttk.Button(buttons, text="Chart…", command=guarded(self.open_chart)).pack(side="left")
+        ttk.Button(buttons, text="Backups…", command=guarded(self.open_backups)).pack(
+            side="left", padx=6
+        )
         ttk.Button(
             buttons, text="Export definition…", command=guarded(self.export_definition)
         ).pack(side="left", padx=6)
@@ -494,6 +498,7 @@ class App:
                 request.versions,
                 backups_keep=self.settings.backups_keep,
                 include_author=self.settings.include_author,
+                backup_first=self.settings.backup_before_store,
                 progress=report,
             )
 
@@ -560,6 +565,22 @@ class App:
             )
 
         ChangesDialog(self.root, heading, model, text_report, self.show_report, self.save_report)
+
+    def open_backups(self) -> None:
+        """Open the window with the backup copies of the project."""
+        project = self.project.path
+        if project is None:
+            raise InputError("Open a project first.")
+        BackupsDialog(self.root, project, self.settings.backups_keep, self._project_replaced)
+
+    def _project_replaced(self) -> None:
+        """Read the project again after it was replaced by a backup."""
+        project = self.project.path
+        if project is not None:
+            self.project.open_project(project)
+            self._refresh_list()
+            self.catalog.refresh()
+            self._say(f"{project.name} was restored from a backup.")
 
     def open_chart(self) -> None:
         """Open the time chart of a numeric column of the selected dataset."""

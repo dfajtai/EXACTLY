@@ -94,6 +94,13 @@ class SettingsDialog:
             variable=self.time_var,
         ).pack(anchor="w", pady=(6, 0))
 
+        self.before_var = tk.BooleanVar()
+        ttk.Checkbutton(
+            body,
+            text="Make a backup copy of the project before storing new versions",
+            variable=self.before_var,
+        ).pack(anchor="w", pady=(6, 0))
+
         win.bind("<Escape>", lambda _e: win.destroy())
         self._fill(current)
         win.transient(parent)  # type: ignore[call-overload]
@@ -106,6 +113,7 @@ class SettingsDialog:
         self.backups_var.set(str(settings.backups_keep))
         self.author_var.set(settings.include_author)
         self.time_var.set(settings.label_with_time)
+        self.before_var.set(settings.backup_before_store)
 
     def _browse(self) -> None:
         """Choose where the catalog file lives."""
@@ -129,5 +137,6 @@ class SettingsDialog:
             self.backups_var.get(),
             bool(self.author_var.get()),
             bool(self.time_var.get()),
+            bool(self.before_var.get()),
         )
         self.window.destroy()

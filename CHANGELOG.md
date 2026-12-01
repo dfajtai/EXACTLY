@@ -6,6 +6,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- GUI: Backups window (list with check, back up now, restore, delete, check the project,
+  open folder). Restoring keeps the replaced project as `<project>.before-restore`.
+  Setting: back up before storing new versions (off by default).
+
 ## [0.1.3] - 2026-12-01
 
 ### Added
