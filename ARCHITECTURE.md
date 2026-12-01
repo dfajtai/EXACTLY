@@ -492,7 +492,7 @@ version used in the release notes.
 | M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. **Done** (see 15.5.3). |
 | M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. **Done** (see 16.7). |
 | M8 | GUI | Versions, catalog, definition editor, settings and report viewer on top of the same services (tkinter). See section 15.6. **Done** (see 15.6.1 and 16.8); Windows not yet tried. |
-| M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). **Partly done**: the Windows build and smoke test passed; the `--onefile` result and the Windows 7 SP1 test are still open (see 11.1). |
+| M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). **Done on Windows (reported by the user)**: build, smoke test and the GUI were run by hand on Windows 7 SP1 (VM); details of the UCRT update and of antivirus behaviour were not recorded (see 11.1). |
 
 ## 14. Risks and open questions
 
@@ -503,8 +503,19 @@ version used in the release notes.
   MVP expects one rectangular table. Collect real examples first.
 - **Formulas.** Only cached values are compared. A changed formula with the
   same result is invisible. Acceptable for the MVP.
-- **Large files.** `read_only` mode keeps memory low; a 100k-row sheet is
-  expected to be fine, not yet measured.
+- **Large files.** Measured on Linux, Python 3.8, with synthetic tables of 100,000
+  rows and 30 columns (a 20 MB `.xlsx`, `scripts/make_big_sample.py`):
+  reading and storing one snapshot takes about 35 s and 210 MB of memory
+  (about 80 % of the time is openpyxl parsing; 10,000 rows take 3.5 s);
+  comparing two snapshots with about 1 % changed rows takes 3 s and 370 MB;
+  `log`, `history` and `compact` take under 1.2 s. Comparing two files whose
+  rows all differ is the worst case: 20 s and 2.2 GB for the HTML report
+  (a 266 MB file), so a report of "everything changed" is not practical.
+  Storage grows by about 31 MB per snapshot of such a table (every snapshot is
+  stored in full), so yearly or monthly versions of very large tables need
+  disk space; storing only the changed rows is a possible later optimization.
+  The GUI reads on the same thread as the window, so the window does
+  not respond while a large file is stored (not yet changed).
 - **Privacy.** The database contains the full table contents. It is a local
   file and is excluded in `.gitignore`; sample data in `tests/data` must be
   synthetic.
