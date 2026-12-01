@@ -812,6 +812,16 @@ current design is built around the project.
   columns and values. At most 1500 rows are shown (a note says so); the HTML
   report has everything. A switch shows the plain text report instead (made on
   demand). The rows are built in `gui/changes.py` without widgets.
+- **Saved or not.** Storing versions writes to the project at once. What can be
+  waiting is a definition changed with *Definition...*: the status line shows
+  "Everything is saved" or "Not saved: definition of ...", the window title gets
+  a `*`, *Save* (or Ctrl+S) writes it into the project without a new version,
+  adding versions stores it with them, and closing the window asks first. In the
+  project the saved definition is the row of `dataset_definition` (dataset ->
+  definition); the next snapshot uses it, a newer snapshot replaces it, and
+  earlier snapshots keep the definition they were taken with. The table is
+  added to a version 3 project the first time a writing command opens it
+  (older programs ignore it); read-only commands work without it.
 - **Log tab.** The program's own log for this session (what was opened, stored,
   compared, warnings, and errors with their details), collected by a logging
   handler (`gui/logbuffer.py`) from every thread; level filter, follow, copy and

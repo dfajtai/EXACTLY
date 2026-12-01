@@ -77,6 +77,11 @@ CREATE TABLE snapshot_row (
     PRIMARY KEY (snapshot_id, row_no)
 );
 CREATE INDEX idx_snapshot_row_key ON snapshot_row (snapshot_id, row_key);
+CREATE TABLE dataset_definition (
+    dataset_id    INTEGER PRIMARY KEY REFERENCES dataset(id),
+    definition_id INTEGER NOT NULL REFERENCES definition(id),
+    saved_at      TEXT NOT NULL
+);
 CREATE TABLE schema_version (version INTEGER NOT NULL);
 """
 
@@ -297,6 +302,8 @@ class SnapshotStore:
             definition_id = (
                 None if definition_json is None else self._definition_id(definition_json, taken_at)
             )
+            if definition_id is not None:
+                self._set_current(int(dataset_id or 0), definition_id, taken_at)
             cursor = self._conn.execute(
                 "INSERT INTO snapshot (dataset_id, seq, taken_at, label, source_name, "
                 "source_sha256, content_sha256, source_size, source_modified, doc_creator, "
@@ -404,6 +411,51 @@ class SnapshotStore:
         return None if row is None else row[0]
 
     @translated
+    def current_definition(self, dataset: str) -> str | None:
+        """Return the definition to use for the next snapshot of a dataset.
+
+        That is the definition saved last with ``set_current_definition`` or
+        stored with the newest snapshot, whichever came later.
+
+        Returns:
+            The stored text, or ``None`` if the dataset never had a definition.
+
+        Raises:
+            InputError: If the dataset does not exist.
+        """
+        name = self.resolve_dataset(dataset)
+        has_table = self._conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dataset_definition'"
+        ).fetchone()
+        row = (
+            None
+            if has_table is None
+            else self._conn.execute(
+                "SELECT f.body FROM dataset_definition c JOIN dataset d ON d.id = c.dataset_id "
+                "JOIN definition f ON f.id = c.definition_id WHERE d.name = ?",
+                (name,),
+            ).fetchone()
+        )
+        if row is not None:
+            return str(row[0])
+        snapshots = self.list_snapshots(name)
+        return self.definition_json(name, snapshots[-1].seq) if snapshots else None
+
+    @translated
+    def set_current_definition(self, dataset: str, body: str, saved_at: str) -> None:
+        """Save the definition for the next snapshots of a dataset, without a snapshot.
+
+        Earlier snapshots keep the definition they were taken with.
+
+        Raises:
+            InputError: If the dataset does not exist.
+        """
+        name = self.resolve_dataset(dataset)
+        row = self._conn.execute("SELECT id FROM dataset WHERE name = ?", (name,)).fetchone()
+        with self._conn:
+            self._set_current(int(row[0]), self._definition_id(body, saved_at), saved_at)
+
+    @translated
     def find_rows(self, dataset: str, seq: int, keys: Sequence[Key]) -> list[tuple[CellValue, ...]]:
         """Return the rows of one snapshot whose key equals one of ``keys``.
 
@@ -453,6 +505,8 @@ class SnapshotStore:
         row = self._conn.execute("SELECT version FROM schema_version").fetchone()
         version = None if row is None else row[0]
         if version == SCHEMA_VERSION:
+            if create and "dataset_definition" not in tables:
+                self._add_current_table()
             return
         if version == 2:
             self._upgrade_from_2(create)
@@ -486,6 +540,25 @@ class SnapshotStore:
                 "ALTER TABLE snapshot ADD COLUMN definition_id INTEGER REFERENCES definition(id)"
             )
             self._conn.execute("UPDATE schema_version SET version = ?", (SCHEMA_VERSION,))
+        self._add_current_table()
+
+    def _add_current_table(self) -> None:
+        """Add the table of saved definitions to a project that lacks it (nothing is lost)."""
+        with self._conn:
+            self._conn.execute(
+                "CREATE TABLE IF NOT EXISTS dataset_definition ("
+                "dataset_id INTEGER PRIMARY KEY REFERENCES dataset(id), "
+                "definition_id INTEGER NOT NULL REFERENCES definition(id), "
+                "saved_at TEXT NOT NULL)"
+            )
+
+    def _set_current(self, dataset_id: int, definition_id: int, saved_at: str) -> None:
+        """Remember the definition to use next for a dataset."""
+        self._conn.execute(
+            "INSERT OR REPLACE INTO dataset_definition (dataset_id, definition_id, saved_at) "
+            "VALUES (?, ?, ?)",
+            (dataset_id, definition_id, saved_at),
+        )
 
     def _definition_id(self, body: str, created_at: str) -> int:
         """Return the id of a stored definition text, adding it if it is new."""

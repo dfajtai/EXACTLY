@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 
 from exactly.domain.definition import Definition, TableDef
 from exactly.errors import InputError
-from exactly.infrastructure.definition_io import definition_from_json, save_definition
+from exactly.infrastructure.definition_io import (
+    definition_from_json,
+    definition_to_json,
+    save_definition,
+)
 from exactly.infrastructure.lock import ProjectLock
 from exactly.infrastructure.storage import DEFAULT_BACKUPS, SnapshotStore, compact_file
 
@@ -86,8 +91,33 @@ def stored_table_definition(db_path: Path, dataset: str | None = None) -> TableD
     """
     with SnapshotStore(db_path) as store:
         name = store.resolve_dataset(dataset)
-        snapshots = store.list_snapshots(name)
-        if not snapshots:
-            raise InputError(f"Dataset '{name}' has no snapshots.")
-        text = store.definition_json(name, snapshots[-1].seq)
+        text = store.current_definition(name)
     return definition_from_json(text).tables[0] if text else None
+
+
+def save_table_definition(
+    db_path: Path,
+    dataset: str,
+    table: TableDef,
+    now: datetime | None = None,
+    break_lock: bool = False,
+) -> None:
+    """Save a definition in the project for the next snapshots of a dataset.
+
+    No snapshot is made; earlier snapshots keep the definition they were taken
+    with. The next ``snapshot`` of the dataset uses it unless another
+    definition is given.
+
+    Raises:
+        InputError: If the project or dataset does not exist.
+        StorageError: If the project cannot be written.
+        LockedError: If another work session holds the project lock.
+    """
+    if not db_path.is_file():
+        raise InputError(f"Project '{db_path}' does not exist.")
+    moment = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    text = definition_to_json(Definition(name=table.id, tables=(table,)))
+    with ProjectLock(db_path, "save definition", break_lock), SnapshotStore(
+        db_path, create=True
+    ) as store:
+        store.set_current_definition(dataset, text, moment)

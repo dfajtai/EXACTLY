@@ -78,6 +78,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
   search, switch to the text report) and a Log tab (level filter, copy, save).
 - Fixed a start-up crash of the window on Python 3.8.
 
+- GUI: saved indicator ("Everything is saved" / "Not saved: ...", `*` in the title),
+  Save (Ctrl+S) for a changed definition without a new version, and a question on
+  closing. The project stores it per dataset (`dataset_definition`).
+
 ### Changed
 
 - Default project file is `project.exactly` (was `exactly.db`; use `--db`).

@@ -40,6 +40,7 @@ from exactly.gui.workflow import AddResult, Status, Version, add_versions, plan_
 from exactly.infrastructure.catalog import default_catalog_path
 from exactly.infrastructure.reporting import format_text
 from exactly.infrastructure.settings import load_settings, save_settings
+from exactly.services.project import save_table_definition
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +65,7 @@ class App:
         self.project = ProjectView()
         self.settings = load_settings()
         self._rows: list[tuple[str, int]] = []
-        self._pending: dict[str, TableDef] = {}
+        self._pending: dict[tuple[str, str], TableDef] = {}
         root.title(f"{TITLE} {display_version()}")
         root.geometry("1180x720")
         root.minsize(900, 520)
@@ -77,8 +78,12 @@ class App:
         package_logger.addHandler(self.log_buffer)
         root.bind("<Destroy>", lambda e: self._detach_log() if e.widget is root else None)
         self.status = tk.StringVar(value="Ready.")
-        ttk.Label(root, textvariable=self.status, style="Muted.TLabel", padding=(14, 4)).pack(
-            side="bottom", fill="x"
+        footer = ttk.Frame(root)
+        footer.pack(side="bottom", fill="x")
+        self.saved_label = ttk.Label(footer, text="", padding=(14, 4))
+        self.saved_label.pack(side="right")
+        ttk.Label(footer, textvariable=self.status, style="Muted.TLabel", padding=(14, 4)).pack(
+            side="left", fill="x"
         )
         self.tabs = ttk.Notebook(root)
         self.tabs.pack(fill="both", expand=True)
@@ -96,8 +101,64 @@ class App:
         self.tabs.bind("<<NotebookTabChanged>>", lambda _e: guarded(self._tab_changed)())
         root.bind("<Control-o>", lambda _e: guarded(self.open_project)())
         root.bind("<Control-a>", lambda _e: guarded(self.add_versions)())
+        root.bind("<Control-s>", lambda _e: guarded(self.save)())
+        root.protocol("WM_DELETE_WINDOW", self._close)
+        self._update_saved()
         self.changes.show_message("Changes", _HINT)
         logger.info("EXACTLY %s started", display_version())
+
+    # --- saving ------------------------------------------------------------
+
+    def _key(self, dataset: str) -> tuple[str, str]:
+        """Key of a definition that is waiting to be saved: the project and the dataset."""
+        return (str(self.project.path or ""), dataset)
+
+    def _update_saved(self) -> None:
+        """Show whether anything is waiting to be saved."""
+        waiting = [dataset for _project, dataset in self._pending]
+        if waiting:
+            self.saved_label.configure(
+                text="● Not saved: definition of " + ", ".join(f"'{d}'" for d in waiting),
+                style="Modified.TLabel",
+            )
+            self.root.title(f"* {TITLE} {display_version()}")
+            self.save_button.state(["!disabled"])
+        else:
+            self.saved_label.configure(text="✓ Everything is saved", style="Added.TLabel")
+            self.root.title(f"{TITLE} {display_version()}")
+            self.save_button.state(["disabled"])
+
+    def save(self) -> None:
+        """Save the definitions that were changed but not yet stored in their project."""
+        if not self._pending:
+            self._say("Nothing to save: everything is already in the project.")
+            return
+        pending = dict(self._pending)
+
+        def work(progress: Progress) -> None:
+            for (project, dataset), table in pending.items():
+                progress(f"Saving the definition of '{dataset}'", None)
+                save_table_definition(Path(project), dataset, table)
+
+        run_blocking(self.root, "Saving", work)
+        for key in pending:
+            self._pending.pop(key, None)
+        self._update_saved()
+        self._say("Saved. The next versions use the new definition.")
+
+    def _close(self) -> None:
+        """Close the window; ask first if something is not saved."""
+        if self._pending:
+            answer = messagebox.askyesnocancel(
+                TITLE, "The definition was changed and is not saved.\nSave it before closing?"
+            )
+            if answer is None:
+                return
+            if answer:
+                guarded(self.save)()
+                if self._pending:  # saving failed: stay
+                    return
+        self.root.destroy()
 
     def _detach_log(self) -> None:
         """Stop collecting log entries when the window goes away."""
@@ -121,6 +182,8 @@ class App:
             side="left", padx=8
         )
         ttk.Button(bar, text="Definition…", command=guarded(self.edit_definition)).pack(side="left")
+        self.save_button = ttk.Button(bar, text="Save", command=guarded(self.save))
+        self.save_button.pack(side="left", padx=8)
         ttk.Button(bar, text="Settings…", command=guarded(self.open_settings)).pack(side="right")
         self.project_label = ttk.Label(bar, text="No project open", style="Muted.TLabel")
         self.project_label.pack(side="left", padx=12)
@@ -333,12 +396,12 @@ class App:
             progress(f"Reading {first.name}", None)
             editor.open_workbook(first)
             editor.table_id = request.dataset
-            stored = self._pending.get(request.dataset)
+            stored = self._pending.get(self._key(request.dataset))
             if stored is None and request.dataset in self.project.datasets():
                 stored = self.project.stored_definition(request.dataset)
-                if stored is not None:
-                    editor.apply_table_definition(stored)
-                    editor.table_id = request.dataset
+            if stored is not None:
+                editor.apply_table_definition(stored)
+                editor.table_id = request.dataset
             return stored
 
         stored = run_blocking(self.root, "Reading the workbook", load)
@@ -369,15 +432,18 @@ class App:
         def load(progress: Progress) -> None:
             progress(f"Reading {workbook.name}", None)
             editor.open_workbook(workbook)
-            stored = self._pending.get(dataset) or self.project.stored_definition(dataset)
+            stored = self._pending.get(self._key(dataset)) or self.project.stored_definition(
+                dataset
+            )
             if stored is not None:
                 editor.apply_table_definition(stored)
             editor.table_id = dataset
 
         run_blocking(self.root, "Reading the workbook", load)
         if DefinitionDialog(self.root, editor).accepted:
-            self._pending[dataset] = editor.table_definition()
-            self._say(f"Definition of '{dataset}' changed; it applies to the next versions.")
+            self._pending[self._key(dataset)] = editor.table_definition()
+            self._update_saved()
+            self._say(f"Definition of '{dataset}' changed; save it or add versions.")
 
     def _store(self, project: Path, request: AddRequest, editor: DefinitionEditor) -> None:
         """Store the versions and show how it went."""
@@ -406,6 +472,8 @@ class App:
         if stored:
             infos = [i for i in self.project.snapshots() if i.dataset == request.dataset]
             newest = (request.dataset, infos[-1].seq)
+        self._pending.pop(self._key(request.dataset), None)  # stored with the versions
+        self._update_saved()
         self._refresh_list(select=newest)
         failed = any(r.status is Status.FAILED for r in results)
         shown = messagebox.showwarning if failed else messagebox.showinfo
