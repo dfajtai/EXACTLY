@@ -419,6 +419,38 @@ version is irrelevant. What matters is the file.
   notes. Antivirus false positives on `--onefile` are a known risk; fall
   back to `--standalone` (a folder) if that happens.
 
+### 11.1 State of M9 and how to finish it
+
+Prepared:
+
+- `scripts\windows\build.bat` builds `dist\exactly.exe` with
+  `--onefile`, the `tk-inter` plugin (for `exactly gui`, needs tkinter in
+  the build Python, which the normal Windows installer includes) and
+  Windows version information taken from `VERSION`.
+- `scripts\windows\smoke_test.bat [exe]` and `scripts/smoke_test.sh [exe]`
+  run the whole flow with the files in `sample/`: version, define,
+  snapshot (twice, and a refused repeat), log, diff with exit code and HTML
+  report, export-definition, compact, catalog add/update/compare, and a
+  locked project (exit code 5). Each step checks its exit code. The shell
+  version was run against `python -m exactly` on Linux and passes; the batch
+  version has not been run yet.
+
+Not verified (needs a Windows machine, this is what M9 still has to prove):
+
+- That Nuitka 2.x builds the program with Python 3.8 on Windows. A Linux
+  build was attempted here but stopped at the missing Python development
+  headers (`python3.8-dev`), so no executable was produced or run.
+- That the exe starts on Windows 7 SP1, with and without KB2999226 (UCRT),
+  and that `smoke_test.bat` passes there.
+- That `exactly gui` works from the exe (it opens a console window next to
+  the GUI; a windowless GUI build would need a second executable).
+- Antivirus behaviour of `--onefile` (fallback: `--standalone`).
+
+Steps: run `install.bat`, `build.bat`, then `smoke_test.bat` on the build
+machine; copy `dist\exactly.exe` and the `sample` folder to the Windows 7
+machine and run `smoke_test.bat dist\exactly.exe` there. Record the Nuitka
+version used in the release notes.
+
 ## 12. Conventions
 
 - **Python 3.8 is the language level** (Windows 7 support). Every module
@@ -456,7 +488,7 @@ version is irrelevant. What matters is the file.
 | M6 | Project | The database file is the project: definition stored with the snapshots, safe saving with backups, lock file. See section 15.5. **Done** (see 15.5.3). |
 | M7 | Catalog + batch | Registered workbooks and their projects; `update` and `compare` run for all of them unattended. See section 16. **Done** (see 16.7). |
 | M8 | GUI | Definition editor, catalog and report viewer on top of the same services (tkinter). See section 15.6. **Done** for editor and project browser (see 15.6.1); catalog screen later. |
-| M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). |
+| M9 | Packaging | `exactly.exe` built by Nuitka, smoke-tested on a clean Windows machine (was M5). **Prepared, not done**: build and smoke scripts exist; the Windows build and the Windows 7 test still have to be run (see 11.1). |
 
 ## 14. Risks and open questions
 

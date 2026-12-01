@@ -108,7 +108,10 @@ mypy
 python -m nuitka --onefile --assume-yes-for-downloads --output-dir=dist exactly
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md#packaging) for details.
+`scripts\windows\build.bat` does this (with the GUI plugin and version
+information). Check the result with `scripts\windows\smoke_test.bat`, also on
+the target machine. See [ARCHITECTURE.md](ARCHITECTURE.md#packaging) for
+details and for what is still unverified on Windows 7.
 
 ## History
 

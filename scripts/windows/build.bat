@@ -11,7 +11,11 @@ if not exist ".venv\Scripts\python.exe" (
 rem Bake the commit id into the build (skipped if git is not installed).
 for /f %%i in ('git rev-parse --short HEAD 2^>nul') do >exactly\_build.py echo COMMIT = "%%i"
 
-".venv\Scripts\python.exe" -m nuitka --onefile --assume-yes-for-downloads --output-dir=dist --output-filename=exactly.exe exactly
+set /p VERSION=<VERSION
+".venv\Scripts\python.exe" -m nuitka --onefile --assume-yes-for-downloads --enable-plugin=tk-inter ^
+    --product-name=EXACTLY --product-version=%VERSION% --file-version=%VERSION% ^
+    --file-description="EXACTLY - Excel change tracking" ^
+    --output-dir=dist --output-filename=exactly.exe exactly
 if errorlevel 1 (
     echo.
     echo Build failed.
@@ -20,6 +24,7 @@ if errorlevel 1 (
 
 echo.
 echo Built: dist\exactly.exe
+echo Check it with scripts\windows\smoke_test.bat (also on the target machine).
 
 :end
 echo.

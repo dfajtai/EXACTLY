@@ -44,6 +44,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
   snapshot) and a project browser (snapshot list, HTML report in the browser,
   export definition).
 
+- Packaging (M9, prepared): `build.bat` adds the tk-inter plugin and Windows
+  version information; `scripts\windows\smoke_test.bat` and
+  `scripts/smoke_test.sh` run the whole flow on the sample files and check
+  every exit code. The Windows build and the Windows 7 test are still open.
+
 ### Changed
 
 - Default project file is `project.exactly` (was `exactly.db`; use `--db`).
