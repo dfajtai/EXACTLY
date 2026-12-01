@@ -117,7 +117,7 @@ first (copies to `C:\EXACTLY`) and build there; builds on network drives are
 very slow.
 `scripts\windows\dev-build.bat` is a faster build for development (a folder
 instead of one exe, `dist-dev\exactly.dist\exactly.exe`; not for releases).
-Check the result with `scripts\windows\smoke_test.bat`, also on
+Check the result with `scripts\windows\smoke_test.bat` (finds `dist\exactly.exe` or the dev build), also on
 the target machine. See [ARCHITECTURE.md](ARCHITECTURE.md#packaging) for
 details and for what is still unverified on Windows 7.
 

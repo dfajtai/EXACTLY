@@ -2,13 +2,15 @@
 setlocal
 rem End-to-end check of a built executable with the sample files.
 rem Usage: scripts\windows\smoke_test.bat [path\to\exactly.exe]
+rem Without an argument it tests dist\exactly.exe, else the dev build.
 rem Run it on the target machine (for example Windows 7 SP1) after build.bat.
 cd /d "%~dp0..\..\"
 
 set "EXE=%~1"
 if "%EXE%"=="" set "EXE=dist\exactly.exe"
+if "%~1"=="" if not exist "%EXE%" set "EXE=dist-dev\exactly.dist\exactly.exe"
 if not exist "%EXE%" (
-    echo %EXE% not found. Run scripts\windows\build.bat first.
+    echo %EXE% not found. Run scripts\windows\build.bat or dev-build.bat first.
     goto end
 )
 for %%i in ("%EXE%") do set "EXE=%%~fi"
