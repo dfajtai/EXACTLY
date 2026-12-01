@@ -109,7 +109,9 @@ python -m nuitka --onefile --assume-yes-for-downloads --output-dir=dist exactly
 ```
 
 `scripts\windows\build.bat` does this (with the GUI plugin and version
-information). Check the result with `scripts\windows\smoke_test.bat`, also on
+information). `scripts\windows\dev-build.bat` is a faster build for development (a folder
+instead of one exe, `dist-dev\exactly.dist\exactly.exe`; not for releases).
+Check the result with `scripts\windows\smoke_test.bat`, also on
 the target machine. See [ARCHITECTURE.md](ARCHITECTURE.md#packaging) for
 details and for what is still unverified on Windows 7.
 

@@ -48,6 +48,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
   version information; `scripts\windows\smoke_test.bat` and
   `scripts/smoke_test.sh` run the whole flow on the sample files and check
   every exit code. The Windows build and the Windows 7 test are still open.
+- `scripts\windows\dev-build.bat`: faster development build (`--standalone`,
+  no LTO) into `dist-dev\`.
 
 ### Changed
 

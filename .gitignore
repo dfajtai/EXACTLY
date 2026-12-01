@@ -36,3 +36,4 @@ dist/
 Thumbs.db
 sample/report.html
 exactly/_build.py
+dist-dev/
