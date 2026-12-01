@@ -11,18 +11,20 @@ import logging
 import os
 import sqlite3
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from types import TracebackType
 from typing import Any
 
-from exactly.domain.catalog import CatalogEntry
+from exactly.domain.catalog import CatalogEntry, ProjectRecord
 from exactly.errors import InputError, StorageError
+from exactly.infrastructure.settings import load_settings, settings_path
 from exactly.infrastructure.storage import translated
 
 logger = logging.getLogger(__name__)
 
 CATALOG_ENV = "EXACTLY_CATALOG"
-CATALOG_VERSION = 1
+CATALOG_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE entry (
@@ -42,6 +44,12 @@ CREATE TABLE entry (
     owner           TEXT,
     last_checked    TEXT,
     last_snapshot   INTEGER
+);
+CREATE TABLE project (
+    path        TEXT PRIMARY KEY,
+    note        TEXT,
+    added_at    TEXT,
+    last_opened TEXT
 );
 CREATE TABLE schema_version (version INTEGER NOT NULL);
 """
@@ -76,12 +84,16 @@ _EDITABLE = frozenset(
 def default_catalog_path(environ: dict[str, str] | None = None) -> Path:
     r"""Return where the catalog lives unless told otherwise.
 
-    ``EXACTLY_CATALOG`` wins; else the user data folder (``%APPDATA%\\EXACTLY``
+    ``EXACTLY_CATALOG`` wins, then the catalog path in the settings file; else
+    the user data folder (``%APPDATA%\\EXACTLY``
     on Windows, ``$XDG_DATA_HOME/exactly`` or ``~/.local/share/exactly``).
     """
     env = dict(os.environ) if environ is None else environ
     if env.get(CATALOG_ENV):
         return Path(env[CATALOG_ENV])
+    chosen = load_settings(settings_path(env)).catalog_path
+    if chosen:
+        return Path(chosen)
     if sys.platform == "win32" and env.get("APPDATA"):
         return Path(env["APPDATA"]) / "EXACTLY" / "catalog.db"
     base = env.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
@@ -219,6 +231,36 @@ class CatalogStore:
         return self.get(entry_id)
 
     @translated
+    def register_project(self, path: str, now: str) -> None:
+        """List a project file, or mark it as just used if it is listed already."""
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO project (path, added_at, last_opened) VALUES (?, ?, ?) "
+                "ON CONFLICT(path) DO UPDATE SET last_opened = excluded.last_opened",
+                (path, now, now),
+            )
+
+    @translated
+    def projects(self) -> Sequence[ProjectRecord]:
+        """Return the listed projects, most recently used first."""
+        rows = self._conn.execute(
+            "SELECT path, note, added_at, last_opened FROM project ORDER BY last_opened DESC, path"
+        ).fetchall()
+        return [ProjectRecord(*row) for row in rows]
+
+    @translated
+    def set_project_note(self, path: str, note: str | None) -> None:
+        """Change the note of a listed project."""
+        with self._conn:
+            self._conn.execute("UPDATE project SET note = ? WHERE path = ?", (note, path))
+
+    @translated
+    def forget_project(self, path: str) -> None:
+        """Take a project off the list (the file and its history stay)."""
+        with self._conn:
+            self._conn.execute("DELETE FROM project WHERE path = ?", (path,))
+
+    @translated
     def remove(self, entry_id: int) -> None:
         """Delete the registration (never files or history)."""
         self.get(entry_id)
@@ -243,11 +285,24 @@ class CatalogStore:
         if "schema_version" not in tables or "entry" not in tables:
             raise StorageError(f"'{self.path}' is not an EXACTLY catalog.")
         row = self._conn.execute("SELECT version FROM schema_version").fetchone()
+        if row is not None and row[0] == 1:
+            _upgrade_from_1(self)
+            return
         if row is None or row[0] != CATALOG_VERSION:
             raise StorageError(
                 f"Catalog '{self.path}' has schema version "
                 f"{None if row is None else row[0]}, but this program supports {CATALOG_VERSION}."
             )
+
+
+def _upgrade_from_1(self: CatalogStore) -> None:
+    """Add the project list to a version 1 catalog (nothing is lost)."""
+    with self._conn:
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS project (path TEXT PRIMARY KEY, note TEXT, "
+            "added_at TEXT, last_opened TEXT)"
+        )
+        self._conn.execute("UPDATE schema_version SET version = ?", (CATALOG_VERSION,))
 
 
 def _to_entry(row: tuple[Any, ...]) -> CatalogEntry:

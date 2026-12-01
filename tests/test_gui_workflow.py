@@ -147,3 +147,9 @@ def test_project_view_reports_changes_and_the_stored_definition(
     assert "Comparing people #1 -> people #2" in text
     stored = view.stored_definition("people")
     assert stored is not None and stored.key_columns == ("Id",)
+
+
+def test_labels_can_always_carry_the_time(make_workbook: Make, tmp_path: Path) -> None:
+    book = _book(make_workbook, tmp_path / "a.xlsx", [["1", "x"]], datetime(2024, 1, 2, 9, 5))
+
+    assert [v.label for v in plan_versions([book], with_time=True)] == ["2024-01-02 09:05"]

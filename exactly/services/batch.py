@@ -170,10 +170,24 @@ def _update_one(
             break_lock=break_lock,
         )
     except DuplicateSnapshotError as exc:
-        catalog.update(entry.id, **seen)
+        name = entry.dataset or (table_def.id if table_def else source.stem)
+        latest = _latest_seq(Path(entry.project_path), name)
+        extra: dict[str, object] = {}
+        if entry.last_snapshot is None and latest is not None:
+            extra = {"dataset": name, "last_snapshot": latest}
+        catalog.update(entry.id, **seen, **extra)
         return EntryResult(entry.id, entry.name, "unchanged", str(exc))
     catalog.update(entry.id, dataset=info.dataset, last_snapshot=info.seq, **seen)
     return EntryResult(entry.id, entry.name, "updated", f"snapshot #{info.seq} of '{info.dataset}'")
+
+
+def _latest_seq(project: Path, dataset: str) -> int | None:
+    """Number of the newest snapshot of a dataset, or ``None`` if there is none."""
+    with SnapshotStore(project) as store:
+        if dataset not in store.dataset_names():
+            return None
+        snapshots = store.list_snapshots(dataset)
+    return snapshots[-1].seq if snapshots else None
 
 
 def _compare_one(entry: CatalogEntry, output_dir: Path, html: bool) -> EntryResult:

@@ -7,6 +7,7 @@ Only widgets and event wiring; the logic is in ``project``, ``workflow`` and
 from __future__ import annotations
 
 import logging
+import shutil
 import sys
 import tempfile
 import tkinter as tk
@@ -17,8 +18,8 @@ from tkinter import filedialog, messagebox, ttk
 
 from exactly import display_version
 from exactly.domain.definition import TableDef
-from exactly.errors import InputError
-from exactly.gui.catalog import CatalogView
+from exactly.errors import ExactlyError, InputError
+from exactly.gui.catalog import ProjectIndex
 from exactly.gui.catalog_panel import CatalogPanel
 from exactly.gui.common import STRIPE, TITLE, apply_style, guarded, local_text
 from exactly.gui.dialogs import (
@@ -30,7 +31,10 @@ from exactly.gui.dialogs import (
 )
 from exactly.gui.editor import DefinitionEditor
 from exactly.gui.project import ProjectView
+from exactly.gui.settings_dialog import SettingsDialog
 from exactly.gui.workflow import Status, Version, add_versions, plan_versions, summarize
+from exactly.infrastructure.catalog import default_catalog_path
+from exactly.infrastructure.settings import load_settings, save_settings
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +57,7 @@ class App:
         """
         self.root = root
         self.project = ProjectView()
+        self.settings = load_settings()
         self._rows: list[tuple[str, int]] = []
         self._pending: dict[str, TableDef] = {}
         root.title(f"{TITLE} {display_version()}")
@@ -72,7 +77,7 @@ class App:
         self.tabs.add(catalog, text="  Catalog  ")
         self._build_toolbar(versions)
         self._build_body(versions)
-        self.catalog = CatalogPanel(catalog, CatalogView(), self.status, self._show_project)
+        self.catalog = CatalogPanel(catalog, ProjectIndex(), self.status, self._show_project)
         self.tabs.bind("<<NotebookTabChanged>>", lambda _e: guarded(self._tab_changed)())
         root.bind("<Control-o>", lambda _e: guarded(self.open_project)())
         root.bind("<Control-a>", lambda _e: guarded(self.add_versions)())
@@ -91,6 +96,7 @@ class App:
             side="left", padx=8
         )
         ttk.Button(bar, text="Definition…", command=guarded(self.edit_definition)).pack(side="left")
+        ttk.Button(bar, text="Settings…", command=guarded(self.open_settings)).pack(side="right")
         self.project_label = ttk.Label(bar, text="No project open", style="Muted.TLabel")
         self.project_label.pack(side="left", padx=12)
 
@@ -169,8 +175,54 @@ class App:
                 return
             path = Path(chosen)
         self.project.open_project(path)
+        self._remember(path)
         self._refresh_list()
         self.status.set(f"Opened {path.name}")
+
+    def _track_newest(self, project: Path, request: AddRequest) -> None:
+        """Track the newest workbook of a batch so the catalog can watch it."""
+        newest = request.versions[-1].path
+        try:
+            self.catalog.index.track(project, newest, request.dataset)
+            self.catalog.refresh()
+        except ExactlyError as exc:
+            logger.warning("Could not track %s: %s", newest, exc)
+
+    def open_settings(self) -> None:
+        """Show the settings and apply what was changed."""
+        old = self.settings
+        result = SettingsDialog(self.root, old).result
+        if result is None or result == old:
+            return
+        save_settings(result)
+        self.settings = result
+        new_path = default_catalog_path()
+        if new_path != self.catalog.index.path:
+            self._move_catalog(self.catalog.index.path, new_path)
+            self.catalog.use_catalog(new_path)
+        self.status.set("Settings saved.")
+
+    def _move_catalog(self, old: Path, new: Path) -> None:
+        """Offer to copy the catalog to its new place."""
+        if (
+            old.is_file()
+            and not new.exists()
+            and messagebox.askyesno(TITLE, f"Copy the existing catalog to\n{new} ?")
+        ):
+            try:
+                new.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(old, new)
+            except OSError as exc:
+                raise InputError(f"Cannot copy the catalog: {exc.strerror or exc}.") from exc
+
+    def _remember(self, project: Path) -> None:
+        """List the project in the catalog; a catalog problem must not block the work."""
+        try:
+            self.catalog.index.register(project)
+            self.catalog.refresh()
+        except ExactlyError as exc:
+            logger.warning("Could not update the catalog: %s", exc)
+            self.status.set(f"Catalog not updated: {exc}")
 
     def _refresh_list(self, select: tuple[str, int] | None = None) -> None:
         """Show the project's versions; optionally select one."""
@@ -235,7 +287,7 @@ class App:
             if not chosen:
                 return
             paths = [Path(p) for p in chosen]
-        versions = plan_versions(paths)
+        versions = plan_versions(paths, self.settings.label_with_time)
         try:
             project = self._chosen_project(versions[0].path)
         except _CancelledError:
@@ -321,11 +373,16 @@ class App:
                 editor.table_definition(),
                 request.dataset,
                 request.versions,
+                backups_keep=self.settings.backups_keep,
+                include_author=self.settings.include_author,
                 progress=report,
             )
         finally:
             progress.destroy()
         self.project.open_project(project)
+        self._remember(project)
+        if any(r.status is not Status.FAILED for r in results):
+            self._track_newest(project, request)
         stored = [r for r in results if r.status is Status.STORED]
         newest = None
         if stored:

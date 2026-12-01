@@ -70,3 +70,20 @@ class EntryResult:
     message: str = ""
     has_differences: bool = False
     output: str | None = None
+
+
+@dataclass(frozen=True)
+class ProjectRecord:
+    """A project file listed in the catalog (the index of projects).
+
+    Attributes:
+        path: Absolute path of the project file.
+        note: Free text.
+        added_at: When it was first listed (UTC).
+        last_opened: When it was last opened or changed from the program (UTC).
+    """
+
+    path: str
+    note: str | None = None
+    added_at: str | None = None
+    last_opened: str | None = None

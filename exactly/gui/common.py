@@ -86,3 +86,10 @@ def local_text(utc_text: str | None) -> str:
     except ValueError:
         return utc_text
     return moment.astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+def fit(window: tk.Toplevel, width: int, height: int) -> None:
+    """Size a dialog, but never larger than the screen (buttons must stay visible)."""
+    width = min(width, window.winfo_screenwidth() - 40)
+    height = min(height, window.winfo_screenheight() - 120)
+    window.geometry(f"{width}x{height}")

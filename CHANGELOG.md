@@ -61,8 +61,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
   changes of the selected one; the column editor is a dialog shown when needed
   (always for a new dataset). Cleaner look with larger fonts (built-in themes).
 
-- GUI: Catalog tab (add a workbook with its columns, update all or selected,
-  reports, enable/disable, note, remove, open the project).
+- GUI: Catalog tab = index of projects (listed automatically, add/find/note/
+  remove) with the tracked workbooks of the selected project (check and update,
+  reports, enable/disable). Adding versions tracks the newest workbook.
+- GUI: Settings dialog and `settings.json` (catalog location, backup copies,
+  author names, time in labels); the catalog location order is `--catalog` >
+  `EXACTLY_CATALOG` > settings > user data folder. Catalog schema version 2
+  (project list; version 1 files are upgraded).
 
 ### Changed
 

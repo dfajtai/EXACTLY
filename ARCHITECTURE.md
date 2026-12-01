@@ -931,3 +931,27 @@ exactly compare [ID ... | --all] [--output-dir DIR]
 - Not done: `catalog scan`, re-linking moved files by hash (a moved file is
   reported as missing; `catalog edit --path` re-links by hand), `update
   --compare`, `catalog list` status beyond the cheap size/time check.
+
+### 16.8 The catalog in the GUI, and user settings
+
+In the window the catalog is the **index of projects**: every project file the
+user opens or adds versions to is listed automatically (table `project` in
+`catalog.db`, catalog schema version 2; version 1 files are upgraded without
+losing entries). Per project the tab shows datasets, number of versions, the
+newest saved-date, last use, a note and a status (`ok`, `missing`,
+`unreadable`); an unreadable project never breaks the list.
+
+Below the list are the **tracked workbooks of the selected project** (the
+existing entries, filtered by project). Adding versions in the window tracks the
+newest workbook of the batch automatically, using the definition stored with the
+project (exported next to it as `<project>.definition.json`). "Check and update"
+runs the cheap check and the batch update of section 16.4; "Make reports" writes
+the latest change per workbook. A tracked workbook starts in sync: if the project
+already holds the same data the entry just records its fingerprint.
+
+User settings (`infrastructure/settings.py`, `settings.json` in `%APPDATA%\EXACTLY`
+or `$XDG_CONFIG_HOME/exactly`, `EXACTLY_SETTINGS` overrides): catalog location,
+backup copies, storing author names, time in automatic labels. The file is read
+tolerantly (a damaged file or value means the default). The catalog location is
+resolved as `--catalog` > `EXACTLY_CATALOG` > settings > user data folder, so the
+command line and the window use the same catalog.

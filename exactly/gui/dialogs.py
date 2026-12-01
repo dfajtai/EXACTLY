@@ -10,7 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from exactly.domain.definition import ColumnRole, ColumnType
 from exactly.errors import InputError
-from exactly.gui.common import KEY_ROW, STRIPE, TITLE, guarded
+from exactly.gui.common import KEY_ROW, STRIPE, TITLE, fit, guarded
 from exactly.gui.editor import DefinitionEditor
 from exactly.gui.workflow import Version, plan_versions, sort_by_date, with_label
 from exactly.infrastructure.reporting import format_value
@@ -24,13 +24,6 @@ def _modal(window: tk.Toplevel, parent: tk.Misc) -> None:
     window.transient(parent)  # type: ignore[call-overload]
     window.grab_set()
     window.wait_window()
-
-
-def _fit(window: tk.Toplevel, width: int, height: int) -> None:
-    """Size a dialog, but never larger than the screen (buttons must stay visible)."""
-    width = min(width, window.winfo_screenwidth() - 40)
-    height = min(height, window.winfo_screenheight() - 120)
-    window.geometry(f"{width}x{height}")
 
 
 class DefinitionDialog:
@@ -49,7 +42,7 @@ class DefinitionDialog:
         win = tk.Toplevel(parent)
         self.window = win
         win.title(f"Columns of {name}")
-        _fit(win, 980, 720)
+        fit(win, 980, 720)
         win.minsize(640, 420)
         body = ttk.Frame(win, padding=14)
         body.pack(fill="both", expand=True)
@@ -324,7 +317,7 @@ class AddVersionsDialog:
         win = tk.Toplevel(parent)
         self.window = win
         win.title("Add versions")
-        _fit(win, 860, 560)
+        fit(win, 860, 560)
         win.minsize(620, 380)
         body = ttk.Frame(win, padding=14)
         body.pack(fill="both", expand=True)

@@ -1,4 +1,4 @@
-"""The catalog tab: tracked workbooks, with one-click update and reports."""
+"""The catalog tab: the index of projects and the workbooks tracked in them."""
 
 from __future__ import annotations
 
@@ -7,17 +7,19 @@ import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
+from typing import Literal
 
-from exactly.domain.catalog import CatalogEntry
+from exactly.domain.catalog import CatalogEntry, EntryResult
 from exactly.errors import InputError
-from exactly.gui.catalog import CatalogView
+from exactly.gui.catalog import ProjectIndex
 from exactly.gui.common import TITLE, guarded, local_text
-from exactly.gui.dialogs import WORKBOOKS, DefinitionDialog
-from exactly.gui.editor import DefinitionEditor
+from exactly.gui.dialogs import WORKBOOKS
 from exactly.infrastructure.reporting import format_batch
+from exactly.services.projects import ProjectSummary
 
 _PROJECTS = [("EXACTLY projects", "*.exactly"), ("All files", "*.*")]
-_ROW_TAGS = {"changed": "#fff4cc", "new": "#e6f2ff", "missing": "#fde2e2"}
+_PROJECT_COLOURS = {"missing": "#fde2e2", "unreadable": "#fff4cc"}
+_TRACKED_COLOURS = {"changed": "#fff4cc", "new": "#e6f2ff", "missing": "#fde2e2"}
 
 
 class CatalogPanel:
@@ -26,7 +28,7 @@ class CatalogPanel:
     def __init__(
         self,
         parent: tk.Misc,
-        view: CatalogView,
+        index: ProjectIndex,
         status: tk.StringVar,
         open_project: Callable[[Path], None],
     ) -> None:
@@ -34,191 +36,335 @@ class CatalogPanel:
 
         Args:
             parent: The tab frame.
-            view: The catalog to show.
+            index: The catalog to show.
             status: Status line shared with the main window.
             open_project: Called with a project path to show it in the versions tab.
         """
         self.parent = parent
-        self.view = view
+        self.index = index
         self.status = status
         self._open_project = open_project
-        self._entries: list[CatalogEntry] = []
+        self._projects: list[ProjectSummary] = []
+        self._tracked: list[CatalogEntry] = []
 
         top = ttk.Frame(parent, padding=(14, 12, 14, 6))
         top.pack(fill="x")
         ttk.Button(
-            top, text="Add workbook…", style="Accent.TButton", command=guarded(self.add)
+            top,
+            text="Check and update all",
+            style="Accent.TButton",
+            command=guarded(lambda: self.update_all()),
         ).pack(side="left")
-        ttk.Button(top, text="Update all", command=guarded(lambda: self.update(False))).pack(
+        ttk.Button(top, text="Add project…", command=guarded(self.add_project)).pack(
             side="left", padx=8
         )
-        ttk.Button(top, text="Update selected", command=guarded(lambda: self.update(True))).pack(
+        ttk.Button(top, text="Find projects in folder…", command=guarded(self.add_folder)).pack(
             side="left"
         )
-        ttk.Button(top, text="Make reports…", command=guarded(self.reports)).pack(
-            side="left", padx=8
-        )
-        ttk.Button(top, text="Refresh", command=guarded(self.refresh)).pack(side="left")
-        ttk.Label(top, text=str(view.path), style="Muted.TLabel").pack(side="left", padx=12)
+        ttk.Button(top, text="Refresh", command=guarded(self.refresh)).pack(side="left", padx=8)
+        self.path_label = ttk.Label(top, text=str(index.path), style="Muted.TLabel")
+        self.path_label.pack(side="left", padx=12)
 
-        frame = ttk.Frame(parent)
-        frame.pack(fill="both", expand=True, padx=14, pady=6)
-        names = ("name", "status", "workbook", "project", "snapshot", "checked", "note")
-        self.tree = ttk.Treeview(frame, columns=names, show="headings", selectmode="extended")
-        scroll = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scroll.set)
-        for ident, title, width in (
-            ("name", "Name", 170),
-            ("status", "Status", 90),
-            ("workbook", "Workbook", 300),
-            ("project", "Project", 240),
-            ("snapshot", "Last #", 60),
-            ("checked", "Checked", 130),
-            ("note", "Note", 160),
-        ):
-            self.tree.heading(ident, text=title)
-            self.tree.column(ident, width=width, anchor="w")
-        for tag, colour in _ROW_TAGS.items():
-            self.tree.tag_configure(tag, background=colour)
-        self.tree.tag_configure("disabled", foreground="#9ca3af")
-        self.tree.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
-        self.tree.bind("<Double-1>", lambda _e: guarded(self.show_project)())
-
-        bottom = ttk.Frame(parent, padding=(14, 0, 14, 8))
-        bottom.pack(fill="x")
-        for text, action in (
-            ("Open project", self.show_project),
-            ("Enable / disable", self.toggle),
-            ("Note…", self.edit_note),
-            ("Remove", self.remove),
-        ):
-            ttk.Button(bottom, text=text, command=guarded(action)).pack(side="left", padx=(0, 6))
-        ttk.Label(
-            bottom,
-            text="yellow: changed since last update · blue: not stored yet · red: file missing",
-            style="Muted.TLabel",
-        ).pack(side="left", padx=10)
+        panes = ttk.PanedWindow(parent, orient="vertical")
+        panes.pack(fill="both", expand=True, padx=14, pady=6)
+        panes.add(self._build_projects(panes), weight=3)
+        panes.add(self._build_tracked(panes), weight=2)
         self.refresh()
 
-    # --- list --------------------------------------------------------------
+    # --- construction ------------------------------------------------------
+
+    def _tree(
+        self,
+        parent: tk.Misc,
+        columns: tuple[tuple[str, str, int], ...],
+        mode: Literal["browse", "extended"],
+    ) -> ttk.Treeview:
+        """Create a list with a scroll bar and the given ``(id, title, width)`` columns."""
+        frame = ttk.Frame(parent)
+        frame.pack(fill="both", expand=True)
+        tree = ttk.Treeview(
+            frame, columns=[c[0] for c in columns], show="headings", selectmode=mode, height=6
+        )
+        scroll = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        for ident, title, width in columns:
+            tree.heading(ident, text=title)
+            tree.column(ident, width=width, anchor="w")
+        tree.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        return tree
+
+    def _build_projects(self, parent: tk.Misc) -> ttk.Frame:
+        """The list of projects with its buttons."""
+        box = ttk.Frame(parent)
+        ttk.Label(box, text="Projects", style="Title.TLabel").pack(anchor="w")
+        self.projects_tree = self._tree(
+            box,
+            (
+                ("project", "Project", 170),
+                ("datasets", "Datasets", 140),
+                ("versions", "Versions", 70),
+                ("latest", "Latest file", 130),
+                ("opened", "Last used", 130),
+                ("note", "Note", 150),
+                ("status", "Status", 80),
+                ("folder", "Folder", 300),
+            ),
+            "browse",
+        )
+        for tag, colour in _PROJECT_COLOURS.items():
+            self.projects_tree.tag_configure(tag, background=colour)
+        self.projects_tree.bind("<<TreeviewSelect>>", lambda _e: self._show_tracked())
+        self.projects_tree.bind("<Double-1>", lambda _e: guarded(self.open_selected)())
+        buttons = ttk.Frame(box)
+        buttons.pack(fill="x", pady=(6, 0))
+        for text, action in (
+            ("Open project", self.open_selected),
+            ("Note…", self.edit_note),
+            ("Remove from list", self.forget),
+        ):
+            ttk.Button(buttons, text=text, command=guarded(action)).pack(side="left", padx=(0, 6))
+        return box
+
+    def _build_tracked(self, parent: tk.Misc) -> ttk.Frame:
+        """The tracked workbooks of the selected project with their buttons."""
+        box = ttk.Frame(parent, padding=(0, 10, 0, 0))
+        self.tracked_title = ttk.Label(box, text="Tracked workbooks", style="Title.TLabel")
+        self.tracked_title.pack(anchor="w")
+        self.tracked_tree = self._tree(
+            box,
+            (
+                ("name", "Workbook", 170),
+                ("status", "Status", 90),
+                ("path", "File", 380),
+                ("last", "Last #", 60),
+                ("checked", "Checked", 130),
+                ("note", "Note", 150),
+            ),
+            "extended",
+        )
+        for tag, colour in _TRACKED_COLOURS.items():
+            self.tracked_tree.tag_configure(tag, background=colour)
+        self.tracked_tree.tag_configure("disabled", foreground="#9ca3af")
+        buttons = ttk.Frame(box)
+        buttons.pack(fill="x", pady=(6, 0))
+        for text, action in (
+            ("Track workbook…", self.track),
+            ("Check and update", lambda: self.update_all(selected_project=True)),
+            ("Make reports…", self.reports),
+            ("Enable / disable", self.toggle),
+            ("Stop tracking", self.untrack),
+        ):
+            ttk.Button(buttons, text=text, command=guarded(action)).pack(side="left", padx=(0, 6))
+        ttk.Label(
+            box,
+            text="yellow: changed since the last update · blue: not stored yet · "
+            "red: file missing · grey: switched off",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(4, 0))
+        return box
+
+    # --- lists -------------------------------------------------------------
+
+    def use_catalog(self, path: Path) -> None:
+        """Switch to another catalog file."""
+        self.index.path = path
+        self.path_label.configure(text=str(path))
+        self.refresh()
 
     def refresh(self) -> None:
-        """Show the catalog's entries and their status."""
-        rows = self.view.rows()
-        self._entries = [entry for entry, _ in rows]
-        self.tree.delete(*self.tree.get_children())
-        for index, (entry, state) in enumerate(rows):
-            tags = (state,) if state in _ROW_TAGS else ()
-            if not entry.enabled:
-                tags = (*tags, "disabled")
-            self.tree.insert(
+        """Show the projects and the tracked workbooks of the selected one."""
+        selected = self._selected_path()
+        self._projects = self.index.summaries()
+        tree = self.projects_tree
+        tree.delete(*tree.get_children())
+        for number, row in enumerate(self._projects):
+            path = Path(row.record.path)
+            tree.insert(
                 "",
                 "end",
-                iid=str(index),
+                iid=str(number),
+                tags=(row.status,) if row.status in _PROJECT_COLOURS else (),
+                values=(
+                    path.name,
+                    ", ".join(row.datasets),
+                    row.versions if row.status == "ok" else "",
+                    local_text(row.latest),
+                    local_text(row.record.last_opened),
+                    row.record.note or "",
+                    row.status,
+                    str(path.parent),
+                ),
+            )
+            if row.record.path == selected:
+                tree.selection_set(str(number))
+        self._show_tracked()
+
+    def _selected_path(self) -> str | None:
+        """Path of the selected project, if any."""
+        selection = self.projects_tree.selection()
+        if not selection or int(selection[0]) >= len(self._projects):
+            return None
+        return self._projects[int(selection[0])].record.path
+
+    def _one_project(self) -> ProjectSummary:
+        """The selected project, or an error."""
+        selection = self.projects_tree.selection()
+        if not selection:
+            raise InputError("Select a project in the list first.")
+        return self._projects[int(selection[0])]
+
+    def _show_tracked(self) -> None:
+        """Fill the lower list with the selected project's workbooks."""
+        path = self._selected_path()
+        tree = self.tracked_tree
+        tree.delete(*tree.get_children())
+        self._tracked = []
+        if path is None:
+            self.tracked_title.configure(text="Tracked workbooks")
+            return
+        self.tracked_title.configure(text=f"Tracked workbooks of {Path(path).name}")
+        for entry, state in self.index.tracked(path):
+            number = len(self._tracked)
+            self._tracked.append(entry)
+            tags = (state,) if state in _TRACKED_COLOURS else ()
+            if not entry.enabled:
+                tags = (*tags, "disabled")
+            tree.insert(
+                "",
+                "end",
+                iid=str(number),
                 tags=tags,
                 values=(
                     entry.name,
                     state,
                     entry.source_path,
-                    entry.project_path,
                     entry.last_snapshot or "",
                     local_text(entry.last_checked),
                     entry.note or "",
                 ),
             )
 
-    def _selected(self) -> list[CatalogEntry]:
-        """The selected entries."""
-        return [self._entries[int(i)] for i in sorted(self.tree.selection(), key=int)]
+    def _selected_entries(self) -> list[CatalogEntry]:
+        """The selected tracked workbooks."""
+        return [self._tracked[int(i)] for i in sorted(self.tracked_tree.selection(), key=int)]
 
-    def _one(self) -> CatalogEntry:
-        """Exactly one selected entry, or an error."""
-        selected = self._selected()
-        if len(selected) != 1:
-            raise InputError("Select exactly one workbook in the list.")
-        return selected[0]
+    # --- project actions ---------------------------------------------------
 
-    # --- actions -----------------------------------------------------------
+    def open_selected(self) -> None:
+        """Show the selected project in the versions tab."""
+        row = self._one_project()
+        if row.status != "ok":
+            raise InputError(f"This project cannot be opened ({row.status}).")
+        self._open_project(Path(row.record.path))
 
-    def add(self) -> None:
-        """Track a workbook: choose it, a project for its versions and its columns."""
-        chosen = filedialog.askopenfilename(title="Workbook to track", filetypes=WORKBOOKS)
+    def add_project(self) -> None:
+        """List an existing project file."""
+        chosen = filedialog.askopenfilename(title="Add a project", filetypes=_PROJECTS)
+        if chosen:
+            self.index.register(Path(chosen))
+            self.refresh()
+            self.status.set(f"Added {Path(chosen).name} to the catalog.")
+
+    def add_folder(self) -> None:
+        """List all project files found in a folder and below it."""
+        chosen = filedialog.askdirectory(title="Folder to search for projects")
+        if chosen:
+            count = self.index.add_folder(Path(chosen))
+            self.refresh()
+            self.status.set(f"Found {count} project file(s) in {chosen}.")
+
+    def edit_note(self) -> None:
+        """Change the note of the selected project."""
+        row = self._one_project()
+        note = simpledialog.askstring(TITLE, "Note:", initialvalue=row.record.note or "")
+        if note is not None:
+            self.index.set_note(row.record.path, note)
+            self.refresh()
+
+    def forget(self) -> None:
+        """Take the selected project off the list."""
+        row = self._one_project()
+        name = Path(row.record.path).name
+        if messagebox.askyesno(TITLE, f"Remove {name} from the list?\nThe file stays."):
+            self.index.forget(row.record.path)
+            self.refresh()
+
+    # --- tracked workbook actions -----------------------------------------
+
+    def track(self) -> None:
+        """Track a workbook for the selected project."""
+        row = self._one_project()
+        if row.status != "ok":
+            raise InputError(f"This project cannot be used ({row.status}).")
+        dataset = row.datasets[0] if len(row.datasets) == 1 else None
+        if dataset is None:
+            dataset = simpledialog.askstring(
+                TITLE, f"Which dataset? ({', '.join(row.datasets)})", initialvalue=row.datasets[0]
+            )
+            if not dataset:
+                return
+        chosen = filedialog.askopenfilename(
+            title="Workbook to track (the file that is saved over time)", filetypes=WORKBOOKS
+        )
         if not chosen:
             return
-        source = Path(chosen)
-        project = filedialog.asksaveasfilename(
-            title="Project file for its versions (an existing one is added to)",
-            defaultextension=".exactly",
-            filetypes=_PROJECTS,
-            initialdir=str(source.parent),
-            initialfile=f"{source.stem}.exactly",
-            confirmoverwrite=False,
+        entry = self.index.track(Path(row.record.path), Path(chosen), dataset)
+        self.refresh()
+        self.status.set(
+            "Already tracked." if entry is None else f"Tracking {entry.name} for {dataset}."
         )
-        if not project:
-            return
-        editor = DefinitionEditor()
-        editor.open_workbook(source)
-        if not DefinitionDialog(self.parent, editor).accepted:
-            return
-        entry = self.view.add_workbook(source, Path(project), editor.table_definition())
-        self.refresh()
-        self.status.set(f"Tracking {entry.name}. 'Update all' stores its first version.")
 
-    def update(self, only_selected: bool) -> None:
-        """Snapshot the changed workbooks and show what happened."""
-        ids = tuple(e.id for e in self._selected()) if only_selected else ()
-        if only_selected and not ids:
-            raise InputError("Select the workbooks to update first.")
-        results = self.view.update(ids)
+    def update_all(self, selected_project: bool = False) -> None:
+        """Check the tracked workbooks and store a version for each changed one."""
+        ids: tuple[int, ...] = ()
+        if selected_project:
+            ids = tuple(e.id for e in (self._selected_entries() or self._tracked))
+            if not ids:
+                raise InputError("This project has no tracked workbooks yet.")
+        results = self.index.update(ids)
         self.refresh()
-        failed = any(r.status == "failed" for r in results)
-        (messagebox.showwarning if failed else messagebox.showinfo)(TITLE, format_batch(results))
+        self._summary(results)
         updated = sum(1 for r in results if r.status == "updated")
-        self.status.set(f"Updated {updated} of {len(results)} workbooks.")
+        self.status.set(f"Updated {updated} of {len(results)} tracked workbooks.")
 
     def reports(self) -> None:
         """Write a report of the latest change of the (selected or all) workbooks."""
         folder = filedialog.askdirectory(title="Folder for the reports")
         if not folder:
             return
-        selected = tuple(e.id for e in self._selected())
-        results = self.view.reports(Path(folder), selected)
+        ids = tuple(e.id for e in (self._selected_entries() or self._tracked))
+        if not ids:
+            raise InputError("This project has no tracked workbooks yet.")
+        results = self.index.reports(Path(folder), ids)
         written = [r.output for r in results if r.output]
-        failed = any(r.status == "failed" for r in results)
-        (messagebox.showwarning if failed else messagebox.showinfo)(TITLE, format_batch(results))
+        self._summary(results)
         if len(written) == 1:
             webbrowser.open(Path(written[0]).as_uri())
         self.status.set(f"Wrote {len(written)} reports to {folder}.")
 
-    def show_project(self) -> None:
-        """Show the selected workbook's project in the versions tab."""
-        self._open_project(Path(self._one().project_path))
-
     def toggle(self) -> None:
-        """Include or exclude the selected workbooks from updates."""
-        selected = self._selected()
+        """Switch the selected workbooks on or off for updates."""
+        selected = self._selected_entries()
         if not selected:
-            raise InputError("Select a workbook first.")
+            raise InputError("Select a tracked workbook first.")
         for entry in selected:
-            self.view.set_enabled(entry.id, not entry.enabled)
+            self.index.set_enabled(entry.id, not entry.enabled)
         self.refresh()
 
-    def edit_note(self) -> None:
-        """Change the note of the selected workbook."""
-        entry = self._one()
-        note = simpledialog.askstring(TITLE, "Note:", initialvalue=entry.note or "")
-        if note is not None:
-            self.view.set_note(entry.id, note)
-            self.refresh()
-
-    def remove(self) -> None:
-        """Stop tracking the selected workbooks (files and history stay)."""
-        selected = self._selected()
+    def untrack(self) -> None:
+        """Stop tracking the selected workbooks."""
+        selected = self._selected_entries()
         if not selected:
-            raise InputError("Select a workbook first.")
+            raise InputError("Select a tracked workbook first.")
         names = ", ".join(e.name for e in selected)
         if messagebox.askyesno(TITLE, f"Stop tracking {names}?\nFiles and stored versions stay."):
             for entry in selected:
-                self.view.remove(entry.id)
+                self.index.untrack(entry.id)
             self.refresh()
+
+    @staticmethod
+    def _summary(results: list[EntryResult]) -> None:
+        """Tell the user what a batch run did."""
+        failed = any(r.status == "failed" for r in results)
+        (messagebox.showwarning if failed else messagebox.showinfo)(TITLE, format_batch(results))

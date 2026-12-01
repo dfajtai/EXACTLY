@@ -55,11 +55,12 @@ class AddResult:
     message: str
 
 
-def plan_versions(paths: Sequence[Path]) -> list[Version]:
+def plan_versions(paths: Sequence[Path], with_time: bool = False) -> list[Version]:
     """Order workbooks by the date they were saved and label them with it.
 
     The label is the date; if two files share a date, the time is added to
-    those labels so they stay distinguishable.
+    those labels so they stay distinguishable. With ``with_time`` every label
+    has the time.
 
     Raises:
         InputError: If a file cannot be inspected.
@@ -77,7 +78,7 @@ def plan_versions(paths: Sequence[Path]) -> list[Version]:
         Version(
             path,
             moment,
-            moment.strftime(DATE_TIME_FORMAT if days.count(day) > 1 else DATE_FORMAT),
+            moment.strftime(DATE_TIME_FORMAT if with_time or days.count(day) > 1 else DATE_FORMAT),
         )
         for (moment, path), day in zip(stamped, days)
     ]
@@ -99,6 +100,7 @@ def add_versions(
     dataset: str,
     versions: Sequence[Version],
     backups_keep: int = DEFAULT_BACKUPS,
+    include_author: bool = True,
     progress: Callable[[int, int, Version], None] | None = None,
 ) -> list[AddResult]:
     """Store the versions one after another as snapshots of a dataset.
@@ -112,6 +114,7 @@ def add_versions(
         dataset: Dataset the snapshots belong to.
         versions: Versions in the order they should be stored.
         backups_keep: Backup copies to keep if the project has to be upgraded.
+        include_author: Store the author names found in the workbooks.
         progress: Called before each version with ``(index, total, version)``.
 
     Returns:
@@ -133,6 +136,7 @@ def add_versions(
                 label=version.label or None,
                 definition=table,
                 backups_keep=backups_keep,
+                include_author=include_author,
             )
         except DuplicateSnapshotError:
             results.append(AddResult(version, Status.UNCHANGED, "same data as before"))
