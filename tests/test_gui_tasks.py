@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import threading
 import time
-import tkinter as tk
 from collections.abc import Iterator
 
 import pytest
 
-from exactly.errors import InputError
-from exactly.gui.tasks import Progress, run_blocking
+tk = pytest.importorskip("tkinter")
+
+from exactly.errors import InputError  # noqa: E402
+from exactly.gui.tasks import Progress, run_blocking  # noqa: E402
 
 
 @pytest.fixture
