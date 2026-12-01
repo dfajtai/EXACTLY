@@ -74,6 +74,9 @@ def apply_style(root: tk.Tk) -> None:
     style.configure("Bold.TLabel", font=bold)
     style.configure("Muted.TLabel", foreground=MUTED)
     style.configure("Warning.TLabel", foreground=WARNING)
+    style.configure("Added.TLabel", foreground="#15803d", font=bold)
+    style.configure("Removed.TLabel", foreground="#b91c1c", font=bold)
+    style.configure("Modified.TLabel", foreground="#a05000", font=bold)
     root._exactly_fonts = (base, bold, big)  # type: ignore[attr-defined]  # keep alive
 
 

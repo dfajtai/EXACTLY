@@ -74,6 +74,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - `scripts/make_big_sample.py` writes large synthetic workbooks for speed and
   memory measurements.
 
+- GUI: new changes view (colours, openable rows with before and after, filters,
+  search, switch to the text report) and a Log tab (level filter, copy, save).
+- Fixed a start-up crash of the window on Python 3.8.
+
 ### Changed
 
 - Default project file is `project.exactly` (was `exactly.db`; use `--db`).

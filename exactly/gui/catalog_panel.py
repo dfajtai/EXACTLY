@@ -30,7 +30,7 @@ class CatalogPanel:
         self,
         parent: tk.Misc,
         index: ProjectIndex,
-        status: tk.StringVar,
+        say: Callable[[str], None],
         open_project: Callable[[Path], None],
     ) -> None:
         """Build the tab.
@@ -38,12 +38,12 @@ class CatalogPanel:
         Args:
             parent: The tab frame.
             index: The catalog to show.
-            status: Status line shared with the main window.
+            say: Shows a message in the status line (and the log).
             open_project: Called with a project path to show it in the versions tab.
         """
         self.parent = parent
         self.index = index
-        self.status = status
+        self._say = say
         self._open_project = open_project
         self._projects: list[ProjectSummary] = []
         self._tracked: list[CatalogEntry] = []
@@ -265,7 +265,7 @@ class CatalogPanel:
         if chosen:
             self.index.register(Path(chosen))
             self.refresh()
-            self.status.set(f"Added {Path(chosen).name} to the catalog.")
+            self._say(f"Added {Path(chosen).name} to the catalog.")
 
     def add_folder(self) -> None:
         """List all project files found in a folder and below it."""
@@ -273,7 +273,7 @@ class CatalogPanel:
         if chosen:
             count = self.index.add_folder(Path(chosen))
             self.refresh()
-            self.status.set(f"Found {count} project file(s) in {chosen}.")
+            self._say(f"Found {count} project file(s) in {chosen}.")
 
     def edit_note(self) -> None:
         """Change the note of the selected project."""
@@ -316,9 +316,7 @@ class CatalogPanel:
             lambda _p: self.index.track(Path(row.record.path), Path(chosen), dataset),
         )
         self.refresh()
-        self.status.set(
-            "Already tracked." if entry is None else f"Tracking {entry.name} for {dataset}."
-        )
+        self._say("Already tracked." if entry is None else f"Tracking {entry.name} for {dataset}.")
 
     def update_all(self, selected_project: bool = False) -> None:
         """Check the tracked workbooks and store a version for each changed one."""
@@ -333,7 +331,7 @@ class CatalogPanel:
         self.refresh()
         self._summary(results)
         updated = sum(1 for r in results if r.status == "updated")
-        self.status.set(f"Updated {updated} of {len(results)} tracked workbooks.")
+        self._say(f"Updated {updated} of {len(results)} tracked workbooks.")
 
     def reports(self) -> None:
         """Write a report of the latest change of the (selected or all) workbooks."""
@@ -350,7 +348,7 @@ class CatalogPanel:
         self._summary(results)
         if len(written) == 1:
             webbrowser.open(Path(written[0]).as_uri())
-        self.status.set(f"Wrote {len(written)} reports to {folder}.")
+        self._say(f"Wrote {len(written)} reports to {folder}.")
 
     def toggle(self) -> None:
         """Switch the selected workbooks on or off for updates."""

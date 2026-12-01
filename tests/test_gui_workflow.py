@@ -11,6 +11,7 @@ import pytest
 
 from exactly.domain.definition import ColumnDef, ColumnRole, ColumnType, TableDef
 from exactly.errors import InputError
+from exactly.gui.changes import build_model
 from exactly.gui.project import ProjectView
 from exactly.gui.workflow import (
     Status,
@@ -138,13 +139,12 @@ def test_project_view_reports_changes_and_the_stored_definition(
     view = ProjectView()
     view.open_project(project)
 
-    first_summary, first_text = view.changes("people", None, 1)
-    summary, text = view.changes("people", 1, 2)
+    name, result = view.diff("people", 1, 2)
+    model = build_model(result)
 
     assert view.datasets() == ["people"]
-    assert "nothing to compare" in first_summary and first_text == ""
-    assert summary == "1 added, 1 removed, 1 modified rows, 0 unchanged"
-    assert "Comparing people #1 -> people #2" in text
+    assert name == "people"
+    assert (model.added, model.removed, model.modified, model.unchanged) == (1, 1, 1, 0)
     stored = view.stored_definition("people")
     assert stored is not None and stored.key_columns == ("Id",)
 
@@ -153,3 +153,36 @@ def test_labels_can_always_carry_the_time(make_workbook: Make, tmp_path: Path) -
     book = _book(make_workbook, tmp_path / "a.xlsx", [["1", "x"]], datetime(2024, 1, 2, 9, 5))
 
     assert [v.label for v in plan_versions([book], with_time=True)] == ["2024-01-02 09:05"]
+
+
+def test_change_model_rows_and_filters(
+    make_workbook: Make, tmp_path: Path, table: TableDef
+) -> None:
+    from exactly.domain.models import ChangeKind
+    from exactly.gui.changes import select_rows
+
+    one = _book(
+        make_workbook, tmp_path / "one.xlsx", [["1", "x"], ["2", "y"]], datetime(2024, 1, 1)
+    )
+    two = _book(
+        make_workbook, tmp_path / "two.xlsx", [["1", "X"], ["3", "z"]], datetime(2024, 2, 1)
+    )
+    project = tmp_path / "p.exactly"
+    add_versions(project, table, "people", plan_versions([one, two]))
+    view = ProjectView()
+    view.open_project(project)
+    model = build_model(view.diff("people", 1, 2)[1])
+
+    kinds = [row.kind for row in model.rows]
+    assert kinds == [ChangeKind.ADDED, ChangeKind.REMOVED, ChangeKind.MODIFIED]
+    modified = model.rows[2]
+    assert [(c.column, c.old, c.new) for c in modified.cells] == [("Name", "x", "X")]
+    assert model.cells == 1 and model.excluded == 0 and model.has_differences
+    added = model.rows[0]
+    assert {c.column: c.new for c in added.cells}["Name"] == "z" and added.cells[0].old == ""
+
+    only_modified, total = select_rows(model, {ChangeKind.MODIFIED})
+    assert (len(only_modified), total) == (1, 1)
+    assert select_rows(model, set(ChangeKind), "zzz")[1] == 0
+    assert select_rows(model, set(ChangeKind), "NAME")[1] == 3  # column name, any case
+    assert len(select_rows(model, set(ChangeKind), limit=2)[0]) == 2

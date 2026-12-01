@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import shutil
-import sys
 import tempfile
 import tkinter as tk
 import webbrowser
@@ -21,6 +20,8 @@ from exactly.domain.definition import TableDef
 from exactly.errors import ExactlyError, InputError
 from exactly.gui.catalog import ProjectIndex
 from exactly.gui.catalog_panel import CatalogPanel
+from exactly.gui.changes import build_model
+from exactly.gui.changes_panel import ChangesPanel
 from exactly.gui.common import STRIPE, TITLE, apply_style, guarded, local_text
 from exactly.gui.dialogs import (
     DEFINITIONS,
@@ -30,11 +31,14 @@ from exactly.gui.dialogs import (
     DefinitionDialog,
 )
 from exactly.gui.editor import DefinitionEditor
+from exactly.gui.log_panel import LogPanel
+from exactly.gui.logbuffer import LogBuffer
 from exactly.gui.project import ProjectView
 from exactly.gui.settings_dialog import SettingsDialog
 from exactly.gui.tasks import Progress, run_blocking
 from exactly.gui.workflow import AddResult, Status, Version, add_versions, plan_versions, summarize
 from exactly.infrastructure.catalog import default_catalog_path
+from exactly.infrastructure.reporting import format_text
 from exactly.infrastructure.settings import load_settings, save_settings
 
 logger = logging.getLogger(__name__)
@@ -65,6 +69,13 @@ class App:
         root.geometry("1180x720")
         root.minsize(900, 520)
         apply_style(root)
+        self.log_buffer = LogBuffer()
+        package_logger = logging.getLogger("exactly")
+        package_logger.setLevel(
+            logging.DEBUG
+        )  # the log tab filters; console handlers have their own level
+        package_logger.addHandler(self.log_buffer)
+        root.bind("<Destroy>", lambda e: self._detach_log() if e.widget is root else None)
         self.status = tk.StringVar(value="Ready.")
         ttk.Label(root, textvariable=self.status, style="Muted.TLabel", padding=(14, 4)).pack(
             side="bottom", fill="x"
@@ -76,13 +87,26 @@ class App:
         self._catalog_tab = catalog
         self.tabs.add(versions, text="  Versions  ")
         self.tabs.add(catalog, text="  Catalog  ")
+        log = ttk.Frame(self.tabs)
+        self.tabs.add(log, text="  Log  ")
         self._build_toolbar(versions)
         self._build_body(versions)
-        self.catalog = CatalogPanel(catalog, ProjectIndex(), self.status, self._show_project)
+        self.catalog = CatalogPanel(catalog, ProjectIndex(), self._say, self._show_project)
+        self.log_panel = LogPanel(log, self.log_buffer)
         self.tabs.bind("<<NotebookTabChanged>>", lambda _e: guarded(self._tab_changed)())
         root.bind("<Control-o>", lambda _e: guarded(self.open_project)())
         root.bind("<Control-a>", lambda _e: guarded(self.add_versions)())
-        self._show_text(_HINT, "")
+        self.changes.show_message("Changes", _HINT)
+        logger.info("EXACTLY %s started", display_version())
+
+    def _detach_log(self) -> None:
+        """Stop collecting log entries when the window goes away."""
+        logging.getLogger("exactly").removeHandler(self.log_buffer)
+
+    def _say(self, text: str) -> None:
+        """Show a message in the status line and keep it in the log."""
+        self.status.set(text)
+        logger.info("%s", text)
 
     # --- construction ------------------------------------------------------
 
@@ -128,20 +152,8 @@ class App:
         panes.add(left, weight=5)
 
         right = ttk.Frame(panes, padding=(12, 0, 0, 0))
-        self.heading = ttk.Label(right, text="Changes", style="Title.TLabel")
-        self.heading.pack(anchor="w")
-        self.summary = ttk.Label(right, text="", style="Bold.TLabel")
-        self.summary.pack(anchor="w", pady=(2, 6))
-        box = ttk.Frame(right)
-        box.pack(fill="both", expand=True)
-        self.text = tk.Text(box, wrap="none", state="disabled", relief="flat", borderwidth=0)
-        self.text.configure(font=("Consolas" if sys.platform == "win32" else "monospace", 10))
-        vertical = ttk.Scrollbar(box, orient="vertical", command=self.text.yview)
-        horizontal = ttk.Scrollbar(right, orient="horizontal", command=self.text.xview)
-        self.text.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
-        self.text.pack(side="left", fill="both", expand=True)
-        vertical.pack(side="right", fill="y")
-        horizontal.pack(fill="x")
+        self.changes = ChangesPanel(right)
+        self.changes.frame.pack(fill="both", expand=True)
         buttons = ttk.Frame(right)
         buttons.pack(fill="x", pady=(8, 0))
         self.report_button = ttk.Button(
@@ -178,7 +190,7 @@ class App:
         self.project.open_project(path)
         self._remember(path)
         self._refresh_list()
-        self.status.set(f"Opened {path.name}")
+        self._say(f"Opened {path.name}")
 
     def _track_newest(self, project: Path, request: AddRequest) -> None:
         """Track the newest workbook of a batch so the catalog can watch it."""
@@ -205,7 +217,7 @@ class App:
         if new_path != self.catalog.index.path:
             self._move_catalog(self.catalog.index.path, new_path)
             self.catalog.use_catalog(new_path)
-        self.status.set("Settings saved.")
+        self._say("Settings saved.")
 
     def _move_catalog(self, old: Path, new: Path) -> None:
         """Offer to copy the catalog to its new place."""
@@ -227,7 +239,7 @@ class App:
             self.catalog.refresh()
         except ExactlyError as exc:
             logger.warning("Could not update the catalog: %s", exc)
-            self.status.set(f"Catalog not updated: {exc}")
+            self._say(f"Catalog not updated: {exc}")
 
     def _refresh_list(self, select: tuple[str, int] | None = None) -> None:
         """Show the project's versions; optionally select one."""
@@ -256,7 +268,7 @@ class App:
             self.tree.selection_set(str(target))
             self.tree.see(str(target))
         else:
-            self._show_text(_HINT, "")
+            self.changes.show_message("Changes", _HINT)
 
     def _chosen_project(self, first_file: Path) -> Path:
         """The open project, or ask where a new one should be saved."""
@@ -365,7 +377,7 @@ class App:
         run_blocking(self.root, "Reading the workbook", load)
         if DefinitionDialog(self.root, editor).accepted:
             self._pending[dataset] = editor.table_definition()
-            self.status.set(f"Definition of '{dataset}' changed; it applies to the next versions.")
+            self._say(f"Definition of '{dataset}' changed; it applies to the next versions.")
 
     def _store(self, project: Path, request: AddRequest, editor: DefinitionEditor) -> None:
         """Store the versions and show how it went."""
@@ -398,7 +410,7 @@ class App:
         failed = any(r.status is Status.FAILED for r in results)
         shown = messagebox.showwarning if failed else messagebox.showinfo
         shown(TITLE, summarize(results))
-        self.status.set(f"Stored {len(stored)} of {len(results)} versions.")
+        self._say(f"Stored {len(stored)} of {len(results)} versions.")
 
     # --- changes -----------------------------------------------------------
 
@@ -427,28 +439,33 @@ class App:
         try:
             dataset, first, second = self._pair()
         except InputError as exc:
-            self._show_text(str(exc), "")
+            self.changes.show_message("Changes", str(exc))
             return
-        summary, text = run_blocking(
+        if first is None:
+            self.changes.show_message(
+                f"Version {second} of {dataset}", "First version: nothing to compare with."
+            )
+            return
+        name, result = run_blocking(
             self.root,
             "Comparing versions",
-            lambda _progress: self.project.changes(dataset, first, second),
+            lambda _progress: self.project.diff(dataset, first, second),
         )
+        model = run_blocking(self.root, "Preparing the view", lambda _p: build_model(result))
         heading = (
             f"Version {second} of {dataset}"
-            if first is None or first == second - 1
+            if first == second - 1
             else f"Version {first} → {second} of {dataset}"
         )
-        self.heading.configure(text=heading)
-        self._show_text(text or "Nothing to show.", summary)
 
-    def _show_text(self, text: str, summary: str) -> None:
-        """Put text into the read-only pane."""
-        self.summary.configure(text=summary)
-        self.text.configure(state="normal")
-        self.text.delete("1.0", "end")
-        self.text.insert("1.0", text)
-        self.text.configure(state="disabled")
+        def text_report() -> str:
+            return run_blocking(
+                self.root,
+                "Preparing the text report",
+                lambda _p: format_text(result, f"{name} #{first}", f"{name} #{second}"),
+            )
+
+        self.changes.show(heading, model, text_report)
 
     def _report(self) -> str:
         """HTML report for the selection."""
@@ -478,7 +495,7 @@ class App:
         )
         if chosen:
             Path(chosen).write_text(report, encoding="utf-8")
-            self.status.set(f"Saved {chosen}")
+            self._say(f"Saved {chosen}")
 
     def export_definition(self) -> None:
         """Save the definition stored with the selected version."""
@@ -490,7 +507,7 @@ class App:
         )
         if chosen:
             self.project.export_definition(selected[0][0], selected[0][1], Path(chosen))
-            self.status.set(f"Saved {chosen}")
+            self._say(f"Saved {chosen}")
 
 
 class _CancelledError(Exception):

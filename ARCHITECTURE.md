@@ -778,7 +778,7 @@ something longer than one transaction is going on.
   live in `domain` and `services`, tested without a display.
 - **Screens** (as built, see 15.6.1): a *Versions* tab (the versions of a
   project and what changed in each), a *Catalog* tab (index of projects and the
-  workbooks tracked in them, section 16.8) and two dialogs: the column
+  workbooks tracked in them, section 16.8), a *Log* tab and two dialogs: the column
   editor (sheet, range, type and role per column on a preview) and the list
   for adding many versions at once. A *Settings* dialog holds general
   behaviour.
@@ -805,6 +805,18 @@ current design is built around the project.
   with the HTML report opened in the browser or saved. A stored definition can
   be exported. One bad file does not stop the others; the result is
   summarized.
+- **Changes view.** A summary line (added, removed, modified rows and cells,
+  unchanged), notes on new, removed and not compared columns, and a table of
+  the changed rows with colours; a row is opened to show its cells (column,
+  before, after). Filters for the kind of change and a search over keys,
+  columns and values. At most 1500 rows are shown (a note says so); the HTML
+  report has everything. A switch shows the plain text report instead (made on
+  demand). The rows are built in `gui/changes.py` without widgets.
+- **Log tab.** The program's own log for this session (what was opened, stored,
+  compared, warnings, and errors with their details), collected by a logging
+  handler (`gui/logbuffer.py`) from every thread; level filter, follow, copy and
+  save. It is the first place to look when something goes wrong, and what to
+  attach to a bug report.
 - **Catalog tab and Settings.** See 16.8.
 - **Layering.** `gui/editor.py`, `gui/project.py`, `gui/workflow.py` (ordering,
   labels, storing a batch) and `gui/catalog.py` hold state and call the
