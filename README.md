@@ -85,6 +85,9 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   for each (`--dry-run` shows what would happen). Suitable for the Windows Task
   Scheduler; exit code 6 means some entries failed. The catalog file is set with
   `--catalog` or `EXACTLY_CATALOG`.
+- On Windows, `scripts\windows\gui.bat` starts the GUI (from `dist\exactly.exe`,
+  else from source); `build.bat` also creates `EXACTLY GUI.lnk` in the project
+  folder, which you can copy to the desktop (`shortcut.bat` makes it again).
 - `exactly gui` opens a window to edit a definition on a preview of the
   workbook, store snapshots and show reports (needs tkinter, part of the
   normal Windows Python installer).

@@ -25,6 +25,9 @@ if errorlevel 1 (
 echo.
 echo Built: dist\exactly.exe
 echo Check it with scripts\windows\smoke_test.bat (also on the target machine).
+set "NOPAUSE=1"
+call "%~dp0shortcut.bat" "dist\exactly.exe"
+set "NOPAUSE="
 
 :end
 echo.

@@ -1,0 +1,31 @@
+@echo off
+rem Create "EXACTLY GUI.lnk" in the project folder: double-click to open the GUI.
+rem Copy or move the shortcut to the desktop if you like.
+rem Usage: scripts\windows\shortcut.bat [path\to\exactly.exe]   (default dist\exactly.exe)
+setlocal
+cd /d "%~dp0..\..\"
+
+set "EXE=%~1"
+if "%EXE%"=="" set "EXE=dist\exactly.exe"
+if not exist "%EXE%" (
+    echo %EXE% not found. Run build.bat first.
+    goto end
+)
+for %%i in ("%EXE%") do set "EXE=%%~fi"
+
+set "VBS=%TEMP%\exactly-shortcut.vbs"
+>"%VBS%" echo Set s = CreateObject("WScript.Shell").CreateShortcut("%CD%\EXACTLY GUI.lnk")
+>>"%VBS%" echo s.TargetPath = "%EXE%"
+>>"%VBS%" echo s.Arguments = "gui"
+>>"%VBS%" echo s.WorkingDirectory = "%CD%"
+>>"%VBS%" echo s.Description = "EXACTLY - Excel change tracking"
+>>"%VBS%" echo s.Save
+cscript //nologo "%VBS%"
+del "%VBS%" >nul 2>&1
+if exist "EXACTLY GUI.lnk" (echo Created "%CD%\EXACTLY GUI.lnk") else (echo Could not create the shortcut.)
+
+:end
+if not defined NOPAUSE (
+    echo.
+    set /p "=Press Enter to exit..."
+)
