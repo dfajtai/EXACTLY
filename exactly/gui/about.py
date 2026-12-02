@@ -38,9 +38,8 @@ class AboutDialog:
         win = tk.Toplevel(parent)
         self.window = win
         win.title(f"About {TITLE}")
-        fit(win, 560, 520)
-        win.minsize(480, 480)
-        win.resizable(False, False)
+        fit(win, 720, 600)
+        win.minsize(600, 520)
         body = ttk.Frame(win, padding=(28, 24, 28, 18))
         body.pack(fill="both", expand=True)
 
@@ -76,12 +75,12 @@ class AboutDialog:
             foreground=MUTED,
         ).pack(pady=(2, 0))
         ttk.Separator(body).pack(fill="x", pady=16)
-        ttk.Label(body, text=SUMMARY, wraplength=480, justify="center").pack()
+        ttk.Label(body, text=SUMMARY, wraplength=620, justify="center").pack()
         ttk.Label(
             body,
             text=f"Catalog: {catalog}",
             foreground=MUTED,
-            wraplength=480,
+            wraplength=620,
             justify="center",
         ).pack(pady=(14, 0))
 
@@ -96,7 +95,7 @@ class AboutDialog:
         box = tk.Text(
             parent,
             height=1,
-            width=len(NAME) + 2,
+            width=len(NAME) + 12,
             relief="flat",
             borderwidth=0,
             highlightthickness=0,

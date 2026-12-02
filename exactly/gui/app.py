@@ -1040,6 +1040,29 @@ class App:
             return None
         return editor
 
+    def _known_workbook(self, dataset: str) -> Path | None:
+        """A workbook of the dataset still on disk: the tracked one, else a stored one next to it.
+
+        The catalog and the stored versions remember where the files are, so the user
+        is not asked to browse for them.
+        """
+        project = self.project.path
+        if project is None:
+            return None
+        try:
+            current = self.catalog.index.current(str(project.resolve()), dataset)
+        except ExactlyError as exc:
+            logger.warning("Could not read the catalog: %s", exc)
+            current = None
+        candidates = [Path(current[0].source_path)] if current else []
+        folders = [c.parent for c in candidates] + [project.parent]
+        names = [i.source.name for i in reversed(self.project.snapshots()) if i.dataset == dataset]
+        candidates += [folder / name for name in names for folder in folders]
+        for path in candidates:
+            if path.is_file():
+                return path
+        return None
+
     def edit_definition(self) -> None:
         """Change the column definition used for the next versions of a dataset."""
         datasets = self.project.datasets()
@@ -1052,13 +1075,16 @@ class App:
             dataset = datasets[0]
         else:
             raise InputError("Select a version of the dataset first.")
-        chosen = filedialog.askopenfilename(
-            title=f"Choose any workbook of '{dataset}' to show its columns", filetypes=WORKBOOKS
-        )
-        if not chosen:
-            return
+        workbook = self._known_workbook(dataset)
+        if workbook is None:
+            chosen = filedialog.askopenfilename(
+                title=f"Choose any workbook of '{dataset}' to show its columns",
+                filetypes=WORKBOOKS,
+            )
+            if not chosen:
+                return
+            workbook = Path(chosen)
         editor = DefinitionEditor()
-        workbook = Path(chosen)
 
         def load(progress: Progress) -> None:
             progress(f"Reading {workbook.name}", None)

@@ -11,6 +11,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - Open project...: offers the projects the catalog knows (double-click to open) instead of a file
   dialog; Browse... is still there for a project that is not listed, and the file dialog opens
   directly when the catalog has none.
+- Definition... (Versions page, Project menu): reads the columns from the tracked workbook of the
+  dataset (or a stored one next to it) instead of asking for a file; the file dialog only opens
+  when none of them is on disk.
+- About window: larger (and resizable), so the long name and the texts are shown whole.
 - Chart: the legend (the names of the curves) now has a margin of its own right of the plot, so
   it no longer covers curves; it is also in the SVG export. With more than 12 curves there is
   still no legend.
