@@ -192,3 +192,19 @@ def test_a_new_project_is_empty_but_usable(tmp_path: Path) -> None:
     book_path = book(tmp_path / "w.xlsx", {"S": [["Id", "Pay"], ["1", 1]]})
     add_versions(path, table(), "d", plan_sheet_versions(book_path, ["S"]))
     assert [log.name for log in snapshot_log(path)] == ["d"]
+
+
+def test_dataset_names_and_suggestions_from_file_names() -> None:
+    from exactly.gui.workflow import dataset_name_for, suggest_dataset
+
+    assert dataset_name_for(Path("hr_2024-01.xlsx")) == "hr"
+    assert dataset_name_for(Path("Orders 2024.03.15.xlsx")) == "Orders"
+    assert dataset_name_for(Path("sales_20240115.xlsx")) == "sales"
+    assert dataset_name_for(Path("report.xlsx")) == "report"
+    assert dataset_name_for(Path("2024-01.xlsx")) == "2024-01"
+
+    latest = {"hr": "hr_2024-02.xlsx", "stock": "stock_final.xlsx"}
+    assert suggest_dataset(Path("hr_2024-03.xlsx"), latest) == "hr"
+    assert suggest_dataset(Path("orders_2024-01.xlsx"), latest) is None  # another table
+    assert suggest_dataset(Path("stock.xlsx"), {"stock": "x.xlsx"}) == "stock"  # by name
+    assert suggest_dataset(Path("ab.xlsx"), {"ac": "ac_1.xlsx"}) is None  # too short to tell

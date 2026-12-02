@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -88,6 +89,48 @@ def plan_versions(paths: Sequence[Path], with_time: bool = False) -> list[Versio
         )
         for (moment, path), day in zip(stamped, days)
     ]
+
+
+_TRAILING_DATE = re.compile(r"[\s_.-]*(\d{4}[-_.]?\d{1,2}([-_.]?\d{1,2})?|\d{8})$")
+
+
+def dataset_name_for(path: Path) -> str:
+    """A dataset name from a file name: the name without a trailing date.
+
+    ``hr_2024-01.xlsx`` and ``hr_2024-02.xlsx`` are both ``hr``. A name that is
+    only a date is kept as it is.
+    """
+    stem = path.stem
+    trimmed = _TRAILING_DATE.sub("", stem).strip()
+    return trimmed or stem
+
+
+def suggest_dataset(first_file: Path, latest_files: dict[str, str]) -> str | None:
+    """The existing dataset the new files most likely belong to, or ``None``.
+
+    A dataset matches when its dataset name is the new file's name, or when the
+    name of its newest stored file starts like the new file's name (``hr_2024-01``
+    and ``hr_2024-02``), for at least three characters and most of the shorter name.
+
+    Args:
+        first_file: The first of the new workbooks.
+        latest_files: File name of the newest stored version, per dataset.
+    """
+    stem = first_file.stem.casefold()
+    best: tuple[int, str] | None = None
+    for dataset, name in latest_files.items():
+        if dataset.casefold() == stem:
+            return dataset
+        other = Path(name).stem.casefold()
+        common = 0
+        for a, b in zip(stem, other):
+            if a != b:
+                break
+            common += 1
+        close_enough = common >= 3 and common >= 0.6 * min(len(stem), len(other))
+        if close_enough and (best is None or common > best[0]):
+            best = (common, dataset)
+    return best[1] if best else None
 
 
 def sort_by_date(versions: Sequence[Version]) -> list[Version]:

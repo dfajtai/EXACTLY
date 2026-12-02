@@ -73,6 +73,7 @@ _START = (
     "Create a new project, or open one you have. You can also go straight to "
     "'Add versions…': the program asks where to save the project."
 )
+ALL_DATASETS = "All datasets"
 SECTIONS = [
     ("versions", "Versions"),
     ("changes", "Changes"),
@@ -303,8 +304,22 @@ class App:
         self.current_label = ttk.Label(cur, text="", style="Muted.TLabel")
         self.current_label.pack(side="left", padx=10)
 
-        frame = ttk.Frame(parent)
+        self._list_frame = ttk.Frame(parent)
+        frame = self._list_frame
         frame.pack(fill="both", expand=True, pady=(4, 0))
+        self.filter_row = ttk.Frame(parent)
+        ttk.Label(self.filter_row, text="Show", style="Bold.TLabel").pack(side="left")
+        self.filter_var = tk.StringVar(value=ALL_DATASETS)
+        self.filter_box = ttk.Combobox(
+            self.filter_row, textvariable=self.filter_var, state="readonly", width=34
+        )
+        self.filter_box.pack(side="left", padx=8)
+        self.filter_box.bind("<<ComboboxSelected>>", lambda _e: guarded(self._refresh_list)())
+        ttk.Label(
+            self.filter_row,
+            text="A project can hold several datasets (tables); pick one to see only its versions.",
+            style="Muted.TLabel",
+        ).pack(side="left", padx=8)
         names = ("dataset", "seq", "saved", "file", "sheet", "rows", "label", "state")
         self.tree = ttk.Treeview(frame, columns=names, show="headings", selectmode="extended")
         scroll = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
@@ -358,6 +373,8 @@ class App:
         files.add_command(
             label="Open project…", accelerator="Ctrl+O", command=guarded(self.open_project)
         )
+        self._recent_menu = tk.Menu(files, tearoff=False, postcommand=self._fill_recent)
+        files.add_cascade(label="Open recent", menu=self._recent_menu)
         files.add_command(
             label="Add versions…", accelerator="Ctrl+A", command=guarded(self.add_versions)
         )
@@ -402,6 +419,24 @@ class App:
         ):
             bar.add_cascade(label=label, menu=menu)
         root.configure(menu=bar)
+
+    def _fill_recent(self) -> None:
+        """List the projects of the catalog, most recently used first."""
+        menu = self._recent_menu
+        menu.delete(0, "end")
+        try:
+            found = [r for r in self.catalog.index.summaries() if r.status == "ok"][:8]
+        except ExactlyError as exc:
+            logger.warning("Could not list recent projects: %s", exc)
+            found = []
+        for row in found:
+            path = Path(row.record.path)
+            menu.add_command(
+                label=f"{path.name}    ({path.parent})",
+                command=guarded(partial(self.open_project, path)),
+            )
+        if not found:
+            menu.add_command(label="(no projects yet)", state="disabled")
 
     def _about(self) -> None:
         """Show the version and where the settings live."""
@@ -656,12 +691,35 @@ class App:
     def _refresh_list(self, select: tuple[str, int] | None = None) -> None:
         """Show the project's versions; optionally select one."""
         path = self.project.path
-        self.sidebar.set_project(path.name if path else "No project open")
+        snapshots = self.project.snapshots()
+        datasets = self.project.datasets()
+        if path is None:
+            self.sidebar.set_project("No project open")
+        else:
+            counts = (
+                "empty"
+                if not snapshots
+                else f"{len(datasets)} dataset{'s' if len(datasets) != 1 else ''} · "
+                f"{len(snapshots)} versions"
+            )
+            self.sidebar.set_project(f"{path.name}\n{counts}")
+        values = [ALL_DATASETS, *datasets]
+        self.filter_box.configure(values=values)
+        if select is not None and select[0] in datasets:
+            self.filter_var.set(select[0])  # show where the new version went
+        if self.filter_var.get() not in values:
+            self.filter_var.set(ALL_DATASETS)
+        if len(datasets) > 1:
+            self.filter_row.pack(fill="x", pady=(0, 4), before=self._list_frame)
+        else:
+            self.filter_row.pack_forget()
+            self.filter_var.set(ALL_DATASETS)
+        newest = {info.dataset: info.seq for info in snapshots}
+        chosen = self.filter_var.get()
+        shown = [i for i in snapshots if chosen == ALL_DATASETS or i.dataset == chosen]
         self.tree.delete(*self.tree.get_children())
         self._rows = []
-        snapshots = self.project.snapshots()
-        newest = {info.dataset: info.seq for info in snapshots}
-        for index, info in enumerate(snapshots):
+        for index, info in enumerate(shown):
             self._rows.append((info.dataset, info.seq))
             is_current = newest[info.dataset] == info.seq
             tags = ["stripe"] if index % 2 else []
@@ -747,8 +805,11 @@ class App:
             project = self._chosen_project(versions[0].path)
         except _CancelledError:
             return
+        latest: dict[str, str] = {}
+        for info in self.project.snapshots():
+            latest[info.dataset] = info.source.name  # snapshots are in order: the last wins
         dialog = AddVersionsDialog(
-            self.root, versions, self.project.datasets(), versions[0].path.parent
+            self.root, versions, self.project.datasets(), versions[0].path.parent, latest
         )
         request = dialog.result
         if request is None:
@@ -1059,6 +1120,8 @@ class App:
         selected = self._selection()
         if selected:
             return selected[0][0]
+        if self.filter_var.get() != ALL_DATASETS:
+            return self.filter_var.get()
         datasets = self.project.datasets()
         return datasets[0] if len(datasets) == 1 else None
 

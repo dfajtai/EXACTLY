@@ -6,8 +6,19 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- "Add versions" now asks clearly which table the files belong to: *more versions of
+  the existing dataset* or *a new dataset*. The suggestion comes from the file names
+  (`hr_2024-03` goes to the dataset whose newest file is `hr_2024-02`; `orders_...` does
+  not); a new name drops a trailing date (`hr_2024-01.xlsx` becomes `hr`). Before, the
+  last existing dataset was the default, which could mix two different tables.
+
 ### Added
 
+- The Versions page has a "Show" filter for a project with several datasets, the side bar
+  shows the project's dataset and version counts, and File > Open recent lists the
+  projects of the catalog.
 - File > New project... (Ctrl+N): creates an empty project file and opens it. An empty
   project is allowed (it lists no versions; `exactly log` still reports that there is nothing).
 - A workbook whose sheets are the versions is now followed by the catalog (entry mode

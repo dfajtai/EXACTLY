@@ -49,6 +49,19 @@ Python is needed only on the machine that builds the executable. A
 Windows 7 target only runs the finished `exactly.exe`; it needs Service Pack 1
 and, most likely, the Universal C Runtime update (KB2999226).
 
+## Projects and the catalog
+
+A **project** (`*.exactly`) is the file that keeps the data: every stored version of
+your tables, and the column definitions. A project can hold several **datasets** (a
+dataset is one table followed over time, for example `hr` or `orders`); they are kept
+apart in the lists. Keep tables that belong together in one project. File > New project
+creates an empty one; adding versions without a project asks where to save one.
+
+The **catalog** (`catalog.db`, a separate file in your user data folder) is the list of
+your projects and the workbooks each one follows (which file feeds which dataset). It can
+be deleted without losing any project; only the list and the following would have to be
+set up again.
+
 ## Usage
 
 ```text

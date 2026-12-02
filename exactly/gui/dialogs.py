@@ -13,7 +13,14 @@ from exactly.errors import ExactlyError, InputError
 from exactly.gui.common import KEY_ROW, STRIPE, TITLE, fit, guarded
 from exactly.gui.editor import DefinitionEditor
 from exactly.gui.tasks import run_blocking
-from exactly.gui.workflow import Version, plan_versions, sort_by_date, with_label
+from exactly.gui.workflow import (
+    Version,
+    dataset_name_for,
+    plan_versions,
+    sort_by_date,
+    suggest_dataset,
+    with_label,
+)
 from exactly.infrastructure.excel import list_sheets
 from exactly.infrastructure.reporting import format_value
 
@@ -327,6 +334,7 @@ class AddVersionsDialog:
         versions: Sequence[Version],
         datasets: Sequence[str],
         initial_dir: Path | None = None,
+        latest_files: dict[str, str] | None = None,
     ) -> None:
         """Build and show the dialog; returns when it is closed.
 
@@ -335,10 +343,13 @@ class AddVersionsDialog:
             versions: The chosen workbooks, already ordered by date.
             datasets: Datasets that already exist in the project.
             initial_dir: Folder for the "Add more files" chooser.
+            latest_files: File name of the newest stored version per dataset,
+                used to guess which dataset the new files belong to.
         """
         self.result: AddRequest | None = None
         self.versions = list(versions)
         self._existing = list(datasets)
+        self._latest_files = latest_files or {}
         self._initial_dir = initial_dir
         win = tk.Toplevel(parent)
         self.window = win
@@ -402,24 +413,91 @@ class AddVersionsDialog:
         entry.pack(side="left", padx=8)
         entry.bind("<KeyRelease>", lambda _e: self._set_label())
 
-        options = ttk.Frame(body)
-        options.pack(fill="x", pady=(10, 0))
-        ttk.Label(options, text="Dataset").pack(side="left")
-        default = self._existing[-1] if self._existing else self._stem()
-        self.dataset_var = tk.StringVar(value=default)
-        ttk.Combobox(options, textvariable=self.dataset_var, values=self._existing, width=28).pack(
-            side="left", padx=8
-        )
-        self.review_var = tk.BooleanVar(value=not self._existing)
-        ttk.Checkbutton(options, text="Check the columns first", variable=self.review_var).pack(
-            side="left", padx=12
-        )
-
+        self._build_dataset_choice(body)
         self._build_sheets(body)
         win.bind("<Escape>", lambda _e: win.destroy())
 
         self._fill()
         _modal(win, parent)
+
+    # --- dataset -----------------------------------------------------------
+
+    def _build_dataset_choice(self, body: ttk.Frame) -> None:
+        """Ask clearly: add to an existing dataset, or start a new one."""
+        guess = (
+            suggest_dataset(self.versions[0].path, self._latest_files)
+            if self.versions and self._existing
+            else None
+        )
+        use_existing = bool(self._existing) and guess is not None
+        self.target_var = tk.StringVar(value="existing" if use_existing else "new")
+        self.existing_var = tk.StringVar(
+            value=guess or (self._existing[-1] if self._existing else "")
+        )
+        self.new_var = tk.StringVar(value=self._stem())
+        box = ttk.LabelFrame(body, text=" Which table are these versions of? ", padding=10)
+        box.pack(fill="x", pady=(10, 0))
+        if self._existing:
+            row = ttk.Frame(box)
+            row.pack(fill="x")
+            ttk.Radiobutton(
+                row,
+                text="More versions of the existing dataset",
+                value="existing",
+                variable=self.target_var,
+                command=self._target_changed,
+            ).pack(side="left")
+            self.existing_box = ttk.Combobox(
+                row,
+                textvariable=self.existing_var,
+                values=self._existing,
+                state="readonly",
+                width=28,
+            )
+            self.existing_box.pack(side="left", padx=8)
+        row = ttk.Frame(box)
+        row.pack(fill="x", pady=(6 if self._existing else 0, 0))
+        ttk.Radiobutton(
+            row,
+            text="A new dataset (another table)",
+            value="new",
+            variable=self.target_var,
+            command=self._target_changed,
+        ).pack(side="left")
+        self.new_entry = ttk.Entry(row, textvariable=self.new_var, width=30)
+        self.new_entry.pack(side="left", padx=8)
+        self.review_var = tk.BooleanVar(value=not use_existing)
+        ttk.Checkbutton(row, text="Check the columns first", variable=self.review_var).pack(
+            side="left", padx=12
+        )
+        if self._existing:
+            note = (
+                "These files look like the existing dataset."
+                if use_existing
+                else "No existing dataset looks like these files, so a new one is suggested."
+            )
+            ttk.Label(
+                box,
+                text=f"{note} A project can hold several datasets; they are kept apart.",
+                style="Muted.TLabel",
+                wraplength=780,
+                justify="left",
+            ).pack(anchor="w", pady=(6, 0))
+        self._target_changed()
+
+    def _target_changed(self) -> None:
+        """Enable the field that belongs to the chosen target."""
+        existing = self.target_var.get() == "existing"
+        self.new_entry.configure(state="disabled" if existing else "normal")
+        if self._existing:
+            self.existing_box.configure(state="readonly" if existing else "disabled")
+        if existing:
+            self.review_var.set(False)
+
+    def _dataset(self) -> str:
+        """The chosen dataset name."""
+        value = self.existing_var if self.target_var.get() == "existing" else self.new_var
+        return value.get().strip()
 
     # --- sheets ------------------------------------------------------------
 
@@ -527,7 +605,7 @@ class AddVersionsDialog:
 
     def _stem(self) -> str:
         """Dataset name suggested by the oldest file."""
-        return self.versions[0].path.stem if self.versions else ""
+        return dataset_name_for(self.versions[0].path) if self.versions else ""
 
     def _selected(self) -> int | None:
         """Index of the selected row."""
@@ -608,7 +686,7 @@ class AddVersionsDialog:
         """Close the dialog with the chosen versions."""
         if not self.versions:
             raise InputError("Add at least one file.")
-        dataset = self.dataset_var.get().strip()
+        dataset = self._dataset()
         if not dataset:
             raise InputError("Give the dataset a name.")
         mode = self.mode_var.get() if len(self._sheet_names) > 1 else "file"
