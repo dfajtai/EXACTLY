@@ -797,3 +797,74 @@ class SheetChoiceDialog:
             raise InputError("Give the dataset a name.")
         self.result = (prefix, tuple(self._sheets[i] for i in chosen))
         self.window.destroy()
+
+
+class ProjectChoiceDialog:
+    """Choose one of the projects the catalog knows, or ask to browse for another file."""
+
+    def __init__(self, parent: tk.Misc, projects: Sequence[tuple[Path, str]]) -> None:
+        """Build and show the dialog; returns when it is closed.
+
+        Args:
+            parent: Window the dialog belongs to.
+            projects: Listed projects as ``(path, description)``, most recent first.
+        """
+        self.chosen: Path | None = None
+        self.browse = False
+        self._paths = [path for path, _ in projects]
+        win = tk.Toplevel(parent)
+        self.window = win
+        win.title("Open project")
+        fit(win, 640, 420)
+        win.minsize(480, 300)
+        body = ttk.Frame(win, padding=14)
+        body.pack(fill="both", expand=True)
+        buttons = ttk.Frame(body)
+        buttons.pack(side="bottom", fill="x", pady=(12, 0))
+        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="right")
+        ttk.Button(
+            buttons, text="Open", style="Accent.TButton", command=guarded(self._accept)
+        ).pack(side="right", padx=6)
+        ttk.Button(buttons, text="Browse…", command=self._browse).pack(side="left")
+        ttk.Label(body, text="Projects in the catalog", style="Bold.TLabel").pack(anchor="w")
+        ttk.Label(
+            body,
+            text="The catalog remembers where your projects are. Use Browse… for a project "
+            "file that is not listed.",
+            style="Muted.TLabel",
+            wraplength=600,
+            justify="left",
+        ).pack(anchor="w", pady=(2, 8))
+        self.listbox = tk.Listbox(
+            body,
+            selectmode="browse",
+            exportselection=False,
+            background="#ffffff",
+            foreground="#111827",
+            selectbackground="#2563eb",
+            selectforeground="#ffffff",
+            activestyle="none",
+            highlightthickness=0,
+        )
+        self.listbox.pack(fill="both", expand=True)
+        for _path, text in projects:
+            self.listbox.insert("end", text)
+        self.listbox.selection_set(0)
+        self.listbox.bind("<Double-Button-1>", lambda _e: guarded(self._accept)())
+        win.bind("<Return>", lambda _e: guarded(self._accept)())
+        win.bind("<Escape>", lambda _e: win.destroy())
+        self.listbox.focus_set()
+        _modal(win, parent)
+
+    def _accept(self) -> None:
+        """Close the dialog with the selected project."""
+        chosen = self.listbox.curselection()  # type: ignore[no-untyped-call]
+        if not chosen:
+            raise InputError("Choose a project, or use Browse….")
+        self.chosen = self._paths[chosen[0]]
+        self.window.destroy()
+
+    def _browse(self) -> None:
+        """Close the dialog; the caller shows the file dialog."""
+        self.browse = True
+        self.window.destroy()

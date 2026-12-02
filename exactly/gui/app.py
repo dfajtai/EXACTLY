@@ -46,6 +46,7 @@ from exactly.gui.dialogs import (
     AddRequest,
     AddVersionsDialog,
     DefinitionDialog,
+    ProjectChoiceDialog,
     SheetChoiceDialog,
 )
 from exactly.gui.editor import DefinitionEditor
@@ -730,16 +731,40 @@ class App:
         self._say(f"Created {path.name}. Add the first versions.")
 
     def open_project(self, path: Path | None = None) -> None:
-        """Ask for a project file (unless given) and list its versions."""
+        """Open a project (the catalog's list is offered first) and list its versions."""
         if path is None:
-            chosen = filedialog.askopenfilename(title="Open project", filetypes=_PROJECTS)
-            if not chosen:
+            path = self._choose_project()
+            if path is None:
                 return
-            path = Path(chosen)
         self.project.open_project(path)
         self._remember(path)
         self._refresh_list()
         self._say(f"Opened {path.name}")
+
+    def _choose_project(self) -> Path | None:
+        """Pick a project from the catalog, or browse when none is listed or asked for."""
+        try:
+            listed = [r for r in self.catalog.index.summaries() if r.status == "ok"]
+        except ExactlyError as exc:
+            logger.warning("Could not list projects: %s", exc)
+            listed = []
+        if listed:
+            dialog = ProjectChoiceDialog(
+                self.root,
+                [
+                    (
+                        Path(r.record.path),
+                        f"{Path(r.record.path).name}    ({Path(r.record.path).parent})",
+                    )
+                    for r in listed
+                ],
+            )
+            if dialog.chosen is not None:
+                return dialog.chosen
+            if not dialog.browse:
+                return None
+        chosen = filedialog.askopenfilename(title="Open project", filetypes=_PROJECTS)
+        return Path(chosen) if chosen else None
 
     def _track_newest(self, project: Path, request: AddRequest) -> None:
         """Track the newest workbook of a batch so the catalog can watch it."""

@@ -8,6 +8,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Open project...: offers the projects the catalog knows (double-click to open) instead of a file
+  dialog; Browse... is still there for a project that is not listed, and the file dialog opens
+  directly when the catalog has none.
 - Chart: the legend (the names of the curves) now has a margin of its own right of the plot, so
   it no longer covers curves; it is also in the SVG export. With more than 12 curves there is
   still no legend.
