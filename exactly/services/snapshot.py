@@ -13,9 +13,9 @@ from exactly.domain.definition import CellRange, Definition, TableDef
 from exactly.domain.differ import check_key_columns, index_rows, key_positions
 from exactly.domain.fingerprint import content_hash
 from exactly.domain.models import DatasetLog, SnapshotInfo, SourceInfo, Table
-from exactly.errors import InputError
+from exactly.errors import ExactlyError, InputError
 from exactly.infrastructure.definition_io import definition_to_json
-from exactly.infrastructure.excel import read_workbook
+from exactly.infrastructure.excel import list_sheets, read_workbook
 from exactly.infrastructure.files import file_facts, sha256_of
 from exactly.infrastructure.lock import ProjectLock
 from exactly.infrastructure.storage import DEFAULT_BACKUPS, SnapshotStore
@@ -100,6 +100,7 @@ def take_snapshot(
         size=size,
         modified_at=modified_at,
         properties=properties,
+        sheet=layout.sheet or _first_sheet(file_path),
     )
     name = dataset or (definition.id if definition else file_path.stem)
     if keys:
@@ -175,6 +176,14 @@ def snapshot_log(db_path: Path, dataset: str | None = None) -> list[DatasetLog]:
             keys = store.key_columns(name) or ()
             logs.append(DatasetLog(name, keys, tuple(store.list_snapshots(name))))
         return logs
+
+
+def _first_sheet(path: Path) -> str | None:
+    """Name of the first worksheet (the one read when none is chosen), if it can be found."""
+    try:
+        return list_sheets(path)[0]
+    except ExactlyError:
+        return None
 
 
 def _check_keys(table: Table, keys: tuple[str, ...]) -> None:

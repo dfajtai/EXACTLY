@@ -886,6 +886,27 @@ current design is built around the project.
   now covered by an import test). The Python 3.8 test environment on Linux has
   no tkinter, so widgets are not covered by automated tests, only the logic.
 
+### 15.6.4 Several sheets in one workbook
+
+A version is a (workbook, sheet). `snapshot.sheet` stores the sheet (an additive
+column: added on a writing open, read paths use `NULL` when it is missing, no schema
+version change); `take_snapshot` records the sheet that was read, also when none was
+named. The add dialog has three modes (`AddRequest.mode`):
+
+- `file` (default, unchanged): one workbook = one version of one table; optionally a
+  chosen sheet (else the definition's, else the first).
+- `tables`: every ticked sheet is a dataset `<dataset> / <sheet>`; each file adds one
+  version to each; one definition dialog per sheet.
+- `sheets`: the ticked sheets of one workbook are the versions of one dataset
+  (`plan_sheet_versions`: label = sheet name, ordered by the names when all are dates,
+  else file order). The stored definition has no sheet; every version names its own.
+  Such a workbook is not tracked in the catalog (re-reading it would only give the first
+  sheet again); detecting new sheets is future work.
+
+The catalog allows one entry per (workbook, dataset) (unique index on `source_path` and
+the dataset; schema version 3, upgraded from 2 by rebuilding the table), so each table
+of a workbook is checked and updated separately.
+
 ### 15.6.3 Window layout
 
 `gui/shell.py` has the building blocks: `Sidebar` (section buttons, open project),

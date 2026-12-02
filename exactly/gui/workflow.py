@@ -26,11 +26,15 @@ class Version:
         path: The workbook.
         modified: Local time the file was last saved.
         label: Text stored with the snapshot; the date by default.
+        sheet: The worksheet to read. ``None`` means the one the definition
+            names (or the first); it is set when the sheets of one workbook
+            are the versions.
     """
 
     path: Path
     modified: datetime
     label: str
+    sheet: str | None = None
 
 
 class Status(Enum):
@@ -138,6 +142,7 @@ def add_versions(
                 file_path=version.path,
                 key_columns=(),
                 dataset=dataset,
+                sheet=version.sheet,
                 label=version.label or None,
                 definition=table,
                 backups_keep=backups_keep,
@@ -154,9 +159,69 @@ def add_versions(
     return results
 
 
+def _name(version: Version) -> str:
+    """A version as ``file.xlsx`` or ``file.xlsx > sheet``."""
+    return version.path.name + (f" › {version.sheet}" if version.sheet else "")
+
+
+_SHEET_DATE_FORMATS = (
+    "%Y-%m-%d",
+    "%Y.%m.%d",
+    "%Y_%m_%d",
+    "%Y%m%d",
+    "%d.%m.%Y",
+    "%Y-%m",
+    "%Y.%m",
+    "%Y_%m",
+    "%Y%m",
+    "%m.%Y",
+    "%B %Y",
+    "%b %Y",
+    "%Y %B",
+    "%B",
+    "%b",
+)
+
+
+def sheet_date(name: str) -> datetime | None:
+    """Read a worksheet name as a date (``2024-03``, ``Mar 2024``, ``2024.03.15``), if it is one."""
+    text = name.strip().rstrip(".")
+    for fmt in _SHEET_DATE_FORMATS:
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def order_sheets(names: Sequence[str]) -> list[str]:
+    """Order worksheet names oldest first when all of them are dates, else keep their order."""
+    dates = [sheet_date(n) for n in names]
+    if len(names) > 1 and all(d is not None for d in dates):
+        paired = sorted(zip(dates, range(len(names)), names), key=lambda t: (t[0], t[1]))
+        return [name for _d, _i, name in paired]
+    return list(names)
+
+
+def plan_sheet_versions(path: Path, sheets: Sequence[str]) -> list[Version]:
+    """Make one version of each chosen worksheet of a workbook.
+
+    The label is the worksheet's name. The sheets are ordered by their names
+    when those are dates, otherwise as given (the order in the file).
+
+    Raises:
+        InputError: If the file cannot be inspected.
+    """
+    try:
+        moment = datetime.fromtimestamp(path.stat().st_mtime)
+    except OSError as exc:
+        raise InputError(f"Cannot read '{path}': {exc.strerror or exc}.") from exc
+    return [Version(path, moment, name, sheet=name) for name in order_sheets(sheets)]
+
+
 def summarize(results: Sequence[AddResult]) -> str:
     """Describe the results, one line per version and a total."""
-    lines = [f"{r.version.path.name}: {r.status.value} ({r.message})" for r in results]
+    lines = [f"{_name(r.version)}: {r.status.value} ({r.message})" for r in results]
     stored = sum(1 for r in results if r.status is Status.STORED)
     skipped = sum(1 for r in results if r.status is Status.UNCHANGED)
     failed = sum(1 for r in results if r.status is Status.FAILED)

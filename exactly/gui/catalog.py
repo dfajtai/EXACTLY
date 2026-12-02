@@ -81,7 +81,10 @@ class ProjectIndex:
             InputError: If the project has no stored definition to reuse.
             StorageError: If the catalog or project cannot be used.
         """
-        definition = project.parent / f"{project.stem}.definition.json"
+        # one definition file per dataset, so several tables of one workbook do not clash
+        safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in (dataset or ""))
+        suffix = f".{safe}" if safe else ""
+        definition = project.parent / f"{project.stem}{suffix}.definition.json"
         stored = export_definition(project, definition, dataset)
         table = stored.tables[0]
         try:

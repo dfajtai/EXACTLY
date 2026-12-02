@@ -67,6 +67,7 @@ CREATE TABLE snapshot (
     doc_keywords  TEXT,
     columns       TEXT NOT NULL,
     definition_id INTEGER REFERENCES definition(id),
+    sheet         TEXT,
     UNIQUE (dataset_id, seq)
 );
 CREATE TABLE snapshot_row (
@@ -89,7 +90,8 @@ _SNAPSHOT_COLUMNS = """
     s.seq, s.taken_at, s.label, s.source_name, s.source_sha256, s.content_sha256,
     s.source_size, s.source_modified, s.doc_creator, s.doc_last_modified_by,
     s.doc_created, s.doc_modified, s.doc_title, s.doc_keywords, s.columns,
-    (SELECT COUNT(*) FROM snapshot_row r WHERE r.snapshot_id = s.id)
+    (SELECT COUNT(*) FROM snapshot_row r WHERE r.snapshot_id = s.id),
+    {sheet}
 """
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -153,6 +155,7 @@ class SnapshotStore:
             )
         self.path = path
         self._backups_keep = backups_keep
+        self._has_sheet = False
         try:
             self._conn = sqlite3.connect(str(path))
         except sqlite3.Error as exc:
@@ -308,8 +311,8 @@ class SnapshotStore:
                 "INSERT INTO snapshot (dataset_id, seq, taken_at, label, source_name, "
                 "source_sha256, content_sha256, source_size, source_modified, doc_creator, "
                 "doc_last_modified_by, doc_created, doc_modified, doc_title, doc_keywords, "
-                "columns, definition_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "columns, definition_id, sheet) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     dataset_id,
                     seq,
@@ -328,6 +331,7 @@ class SnapshotStore:
                     source.properties.keywords,
                     json.dumps(list(table.columns), ensure_ascii=False),
                     definition_id,
+                    source.sheet,
                 ),
             )
             snapshot_id = cursor.lastrowid
@@ -355,8 +359,8 @@ class SnapshotStore:
     def list_snapshots(self, dataset: str) -> list[SnapshotInfo]:
         """Return the snapshots of a dataset, oldest first."""
         rows = self._conn.execute(
-            f"SELECT {_SNAPSHOT_COLUMNS} FROM snapshot s JOIN dataset d ON d.id = s.dataset_id "
-            "WHERE d.name = ? ORDER BY s.seq",
+            f"SELECT {self._snapshot_columns()} FROM snapshot s "
+            "JOIN dataset d ON d.id = s.dataset_id WHERE d.name = ? ORDER BY s.seq",
             (dataset,),
         ).fetchall()
         return [_to_info(dataset, row) for row in rows]
@@ -563,7 +567,21 @@ class SnapshotStore:
 
     # --- internals --------------------------------------------------------
 
+    def _snapshot_columns(self) -> str:
+        """The column list of snapshot queries (older projects have no sheet column)."""
+        return _SNAPSHOT_COLUMNS.format(sheet="s.sheet" if self._has_sheet else "NULL")
+
     def _ensure_schema(self, create: bool) -> None:
+        """Prepare the file, then make sure the sheet column exists where we may write."""
+        self._prepare_schema(create)
+        columns = {row[1] for row in self._conn.execute("PRAGMA table_info(snapshot)")}
+        if create and "sheet" not in columns:
+            with self._conn:  # additive: nothing is lost, older programs ignore it
+                self._conn.execute("ALTER TABLE snapshot ADD COLUMN sheet TEXT")
+            columns.add("sheet")
+        self._has_sheet = "sheet" in columns
+
+    def _prepare_schema(self, create: bool) -> None:
         """Create the tables in a new file, or verify an existing one."""
         tables = {
             row[0]
@@ -671,6 +689,7 @@ def _to_info(dataset: str, row: Sequence[Any]) -> SnapshotInfo:
                 title=row[12],
                 keywords=row[13],
             ),
+            sheet=row[16],
         ),
         columns=tuple(json.loads(row[14])),
         row_count=row[15],

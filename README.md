@@ -100,7 +100,8 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   the rest (File, Project, View, Help > Quick start). "Add versions..." takes any number
   of saved copies of a workbook, orders them by the date they were saved (the date is
   the default label), lets you check the column meanings once (the key column is
-  needed) and stores them all. *Changes* compares two versions (colours, openable rows
+  needed) and stores them all. A workbook with several sheets can be one table, several tables
+  (a dataset per sheet) or have its sheets as the versions. *Changes* compares two versions (colours, openable rows
   with before and after, HTML report). *Search* and the filter of *Changes* and *Chart*
   keep the rows that match conditions joined by AND / OR, with NOT, lists and ranges.
   *Chart* draws a numeric column over the versions, one curve per key (SVG and CSV).

@@ -70,3 +70,41 @@ def test_foreign_sqlite_file_is_refused(tmp_path: Path) -> None:
     conn.close()
     with pytest.raises(StorageError, match="not an EXACTLY catalog"):
         CatalogStore(path)
+
+
+def test_one_workbook_can_be_tracked_for_several_datasets(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    with CatalogStore(tmp_path / "c.db", create=True) as catalog:
+        first = catalog.add(replace(entry(), dataset="Staff"))
+        second = catalog.add(replace(entry(), dataset="Orders"))
+        assert first.id != second.id
+        with pytest.raises(InputError, match="already registered"):
+            catalog.add(replace(entry(), dataset="Staff"))
+
+
+def test_version_2_catalog_is_upgraded_keeping_its_entries(tmp_path: Path) -> None:
+    import sqlite3
+
+    path = tmp_path / "c.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "CREATE TABLE entry (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, "
+        "source_path TEXT NOT NULL UNIQUE, project_path TEXT NOT NULL, definition_path TEXT, "
+        "table_id TEXT, key_columns TEXT NOT NULL, dataset TEXT, enabled INTEGER NOT NULL, "
+        "note TEXT, size INTEGER, modified_at TEXT, sha256 TEXT, owner TEXT, "
+        "last_checked TEXT, last_snapshot INTEGER);"
+        "CREATE TABLE project (path TEXT PRIMARY KEY, note TEXT, added_at TEXT, last_opened TEXT);"
+        "CREATE TABLE schema_version (version INTEGER NOT NULL);"
+        "INSERT INTO schema_version VALUES (2);"
+        "INSERT INTO entry (name, source_path, project_path, key_columns, dataset, enabled) "
+        "VALUES ('A', '/data/a.xlsx', '/data/p.exactly', '[\"id\"]', 'a', 1);"
+    )
+    conn.commit()
+    conn.close()
+    with CatalogStore(path) as catalog:
+        assert [e.dataset for e in catalog.list()] == ["a"]
+        from dataclasses import replace
+
+        catalog.add(replace(entry(), dataset="b"))  # same file, another dataset
+    assert (tmp_path / "c.db.v2.bak").is_file()

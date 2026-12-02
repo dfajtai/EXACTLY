@@ -9,15 +9,19 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from exactly.domain.definition import ColumnRole, ColumnType
-from exactly.errors import InputError
+from exactly.errors import ExactlyError, InputError
 from exactly.gui.common import KEY_ROW, STRIPE, TITLE, fit, guarded
 from exactly.gui.editor import DefinitionEditor
 from exactly.gui.tasks import run_blocking
 from exactly.gui.workflow import Version, plan_versions, sort_by_date, with_label
+from exactly.infrastructure.excel import list_sheets
 from exactly.infrastructure.reporting import format_value
 
 WORKBOOKS = [("Excel workbooks", "*.xlsx *.xlsm"), ("All files", "*.*")]
 DEFINITIONS = [("Definition files", "*.json"), ("All files", "*.*")]
+
+
+AS_BEFORE = "(as before)"
 
 
 def _modal(window: tk.Toplevel, parent: tk.Misc) -> None:
@@ -299,11 +303,19 @@ class AddRequest:
         versions: Workbooks in storing order, with labels.
         dataset: Dataset the snapshots belong to.
         review: Whether to check the columns before storing.
+        mode: ``"file"`` (every workbook is one version of one table; the
+            default), ``"tables"`` (every ticked sheet is its own dataset and
+            every workbook adds a version to each) or ``"sheets"`` (the ticked
+            sheets of the one workbook are the versions of one table).
+        sheets: The sheet to read in ``"file"`` mode (empty: as before, the one
+            the definition names or the first), or the ticked sheets.
     """
 
     versions: tuple[Version, ...]
     dataset: str
     review: bool
+    mode: str = "file"
+    sheets: tuple[str, ...] = ()
 
 
 class AddVersionsDialog:
@@ -354,7 +366,9 @@ class AddVersionsDialog:
         frame = ttk.Frame(middle)
         frame.pack(side="left", fill="both", expand=True)
         names = ("order", "saved", "file", "label")
-        self.tree = ttk.Treeview(frame, columns=names, show="headings", selectmode="browse")
+        self.tree = ttk.Treeview(
+            frame, columns=names, show="headings", selectmode="browse", height=7
+        )
         scroll = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         for ident, title, width in (
@@ -401,10 +415,113 @@ class AddVersionsDialog:
             side="left", padx=12
         )
 
+        self._build_sheets(body)
         win.bind("<Escape>", lambda _e: win.destroy())
 
         self._fill()
         _modal(win, parent)
+
+    # --- sheets ------------------------------------------------------------
+
+    def _build_sheets(self, body: ttk.Frame) -> None:
+        """Offer the sheet choices when the workbook has several sheets."""
+        self.mode_var = tk.StringVar(value="file")
+        self.sheet_var = tk.StringVar(value=AS_BEFORE)
+        self._sheet_names: list[str] = []
+        self._sheet_list: tk.Listbox | None = None
+        if self.versions:
+            try:
+                self._sheet_names = list_sheets(self.versions[0].path)
+            except ExactlyError:
+                self._sheet_names = []
+        if len(self._sheet_names) < 2:
+            return
+        fit(self.window, 900, 740)
+        self.window.minsize(760, 660)
+        box = ttk.LabelFrame(body, text=" This workbook has several sheets ", padding=10)
+        box.pack(fill="x", pady=(12, 0))
+        left = ttk.Frame(box)
+        left.pack(side="left", fill="x", expand=True)
+        row = ttk.Frame(left)
+        row.pack(fill="x")
+        ttk.Radiobutton(
+            row,
+            text="One table: read the sheet",
+            value="file",
+            variable=self.mode_var,
+            command=self._mode_changed,
+        ).pack(side="left")
+        self.sheet_box = ttk.Combobox(
+            row,
+            textvariable=self.sheet_var,
+            values=[AS_BEFORE, *self._sheet_names],
+            state="readonly",
+            width=24,
+        )
+        self.sheet_box.pack(side="left", padx=8)
+        for value, text in (
+            (
+                "tables",
+                "Several tables: each ticked sheet is its own dataset",
+            ),
+            (
+                "sheets",
+                "The sheets are the versions of one table (one workbook)",
+            ),
+        ):
+            ttk.Radiobutton(
+                left,
+                text=text,
+                value=value,
+                variable=self.mode_var,
+                command=self._mode_changed,
+            ).pack(anchor="w", pady=(6, 0))
+        ttk.Label(
+            left,
+            text="'One table' is the usual way: each file is one version. '(as before)' reads "
+            "the sheet named in the definition, else the first.",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(8, 0))
+        right = ttk.Frame(box)
+        right.pack(side="left", padx=(16, 0))
+        ttk.Label(right, text="Sheets (Ctrl or Shift: several)").pack(anchor="w")
+        holder = ttk.Frame(right)
+        holder.pack(fill="x")
+        listbox = tk.Listbox(
+            holder,
+            selectmode="extended",
+            exportselection=False,
+            height=min(len(self._sheet_names), 5),
+            background="#ffffff",
+            foreground="#111827",
+            selectbackground="#2563eb",
+            selectforeground="#ffffff",
+            activestyle="none",
+            highlightthickness=0,
+        )
+        scroll = ttk.Scrollbar(holder, orient="vertical", command=listbox.yview)
+        listbox.configure(yscrollcommand=scroll.set)
+        listbox.pack(side="left", fill="x", expand=True)
+        scroll.pack(side="right", fill="y")
+        for name in self._sheet_names:
+            listbox.insert("end", name)
+        listbox.selection_set(0, "end")
+        self._sheet_list = listbox
+        self._mode_changed()
+
+    def _mode_changed(self) -> None:
+        """Enable the sheet list or the sheet choice for the selected mode."""
+        one = self.mode_var.get() == "file"
+        self.sheet_box.configure(state="readonly" if one else "disabled")
+        if self._sheet_list is not None:
+            self._sheet_list.configure(state="disabled" if one else "normal")
+
+    def _ticked_sheets(self) -> tuple[str, ...]:
+        """The sheets selected in the list, in file order."""
+        if self._sheet_list is None:
+            return ()
+        chosen = self._sheet_list.curselection()  # type: ignore[no-untyped-call]
+        return tuple(self._sheet_names[i] for i in chosen)
 
     # --- helpers -----------------------------------------------------------
 
@@ -494,5 +611,21 @@ class AddVersionsDialog:
         dataset = self.dataset_var.get().strip()
         if not dataset:
             raise InputError("Give the dataset a name.")
-        self.result = AddRequest(tuple(self.versions), dataset, bool(self.review_var.get()))
+        mode = self.mode_var.get() if len(self._sheet_names) > 1 else "file"
+        sheets: tuple[str, ...] = ()
+        if mode == "file":
+            chosen = self.sheet_var.get()
+            sheets = () if chosen == AS_BEFORE or not chosen else (chosen,)
+        else:
+            sheets = self._ticked_sheets()
+            if not sheets:
+                raise InputError("Tick at least one sheet.")
+            if mode == "sheets" and len(self.versions) != 1:
+                raise InputError(
+                    "The sheets can be versions only for one workbook. Remove the other "
+                    "files from the list, or choose another way."
+                )
+        self.result = AddRequest(
+            tuple(self.versions), dataset, bool(self.review_var.get()), mode, sheets
+        )
         self.window.destroy()

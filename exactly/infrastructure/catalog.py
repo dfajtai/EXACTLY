@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import sqlite3
 import sys
 from collections.abc import Sequence
@@ -24,13 +25,13 @@ from exactly.infrastructure.storage import translated
 logger = logging.getLogger(__name__)
 
 CATALOG_ENV = "EXACTLY_CATALOG"
-CATALOG_VERSION = 2
+CATALOG_VERSION = 3
 
-_SCHEMA = """
+_ENTRY_TABLE = """
 CREATE TABLE entry (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     name            TEXT NOT NULL,
-    source_path     TEXT NOT NULL UNIQUE,
+    source_path     TEXT NOT NULL,
     project_path    TEXT NOT NULL,
     definition_path TEXT,
     table_id        TEXT,
@@ -45,6 +46,16 @@ CREATE TABLE entry (
     last_checked    TEXT,
     last_snapshot   INTEGER
 );
+"""
+
+_ENTRY_INDEX = (
+    "CREATE UNIQUE INDEX entry_source_dataset ON entry (source_path, COALESCE(dataset, ''))"
+)
+
+_SCHEMA = (
+    _ENTRY_TABLE
+    + _ENTRY_INDEX
+    + """;
 CREATE TABLE project (
     path        TEXT PRIMARY KEY,
     note        TEXT,
@@ -53,6 +64,7 @@ CREATE TABLE project (
 );
 CREATE TABLE schema_version (version INTEGER NOT NULL);
 """
+)
 
 _COLUMNS = (
     "id, name, source_path, project_path, definition_path, table_id, key_columns, dataset, "
@@ -160,7 +172,8 @@ class CatalogStore:
             InputError: If the workbook is already registered.
         """
         existing = self._conn.execute(
-            "SELECT id FROM entry WHERE source_path = ?", (entry.source_path,)
+            "SELECT id FROM entry WHERE source_path = ? AND COALESCE(dataset, '') = ?",
+            (entry.source_path, entry.dataset or ""),
         ).fetchone()
         if existing is not None:
             raise InputError(f"'{entry.source_path}' is already registered as entry {existing[0]}.")
@@ -227,7 +240,7 @@ class CatalogStore:
                         f"UPDATE entry SET {assignments} WHERE id = ?", (*fields.values(), entry_id)
                     )
             except sqlite3.IntegrityError as exc:
-                raise InputError("Another entry already uses that workbook path.") from exc
+                raise InputError("Another entry already uses that workbook and dataset.") from exc
         return self.get(entry_id)
 
     @translated
@@ -287,6 +300,9 @@ class CatalogStore:
         row = self._conn.execute("SELECT version FROM schema_version").fetchone()
         if row is not None and row[0] == 1:
             _upgrade_from_1(self)
+            row = (2,)
+        if row is not None and row[0] == 2:
+            _upgrade_from_2(self)
             return
         if row is None or row[0] != CATALOG_VERSION:
             raise StorageError(
@@ -302,6 +318,24 @@ def _upgrade_from_1(self: CatalogStore) -> None:
             "CREATE TABLE IF NOT EXISTS project (path TEXT PRIMARY KEY, note TEXT, "
             "added_at TEXT, last_opened TEXT)"
         )
+        self._conn.execute("UPDATE schema_version SET version = 2")
+
+
+def _upgrade_from_2(self: CatalogStore) -> None:
+    """Let one workbook be tracked for several datasets (a copy of the file is kept first)."""
+    backup = self.path.with_name(self.path.name + ".v2.bak")
+    try:
+        shutil.copy2(self.path, backup)
+    except OSError as exc:
+        logger.warning("Could not copy the catalog before upgrading it: %s", exc)
+    columns = ", ".join(c.strip() for c in _COLUMNS.split(","))
+    with self._conn:
+        self._conn.execute("ALTER TABLE entry RENAME TO entry_old")
+        self._conn.execute("DROP INDEX IF EXISTS entry_source_dataset")
+        self._conn.execute(_ENTRY_TABLE)
+        self._conn.execute(_ENTRY_INDEX)
+        self._conn.execute(f"INSERT INTO entry ({columns}) SELECT {columns} FROM entry_old")
+        self._conn.execute("DROP TABLE entry_old")
         self._conn.execute("UPDATE schema_version SET version = ?", (CATALOG_VERSION,))
 
 

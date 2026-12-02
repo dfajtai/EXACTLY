@@ -375,3 +375,30 @@ def test_compact_replaces_the_file_and_keeps_data_and_backup(tmp_path: Path) -> 
 def test_compact_of_a_missing_file_is_an_input_error(tmp_path: Path) -> None:
     with pytest.raises(InputError, match="does not exist"):
         compact_file(tmp_path / "none.db")
+
+
+def test_old_project_without_sheet_column_still_reads_and_gets_it_on_write(tmp_path: Path) -> None:
+    import sqlite3
+
+    from exactly.infrastructure.storage import _SCHEMA
+
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(_SCHEMA.replace("    sheet         TEXT,\n", ""))
+    conn.execute("INSERT INTO schema_version VALUES (3)")
+    conn.execute("INSERT INTO dataset (id, name, key_columns) VALUES (1, 'd', '[\"k\"]')")
+    conn.execute(
+        "INSERT INTO snapshot (dataset_id, seq, taken_at, label, source_name, source_sha256, "
+        "content_sha256, source_size, source_modified, columns) "
+        "VALUES (1, 1, '2024-01-01T00:00:00Z', NULL, 'a.xlsx', 'x', 'y', 1, "
+        "'2024-01-01T00:00:00Z', '[\"k\"]')"
+    )
+    conn.commit()
+    conn.close()
+    with SnapshotStore(path) as store:  # read only: no sheet column, no error
+        assert store.list_snapshots("d")[0].source.sheet is None
+    with SnapshotStore(path, create=True) as store:  # a writing open adds the column
+        assert store.list_snapshots("d")[0].source.sheet is None
+    conn = sqlite3.connect(path)
+    assert "sheet" in {row[1] for row in conn.execute("PRAGMA table_info(snapshot)")}
+    conn.close()

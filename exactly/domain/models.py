@@ -146,6 +146,8 @@ class SourceInfo:
         modified_at: File system modification time, UTC, as reported by the
             operating system when the snapshot was taken.
         properties: Properties stored inside the workbook.
+        sheet: The worksheet the table was read from (``None`` for snapshots
+            stored before the sheet was recorded).
     """
 
     name: str
@@ -154,6 +156,7 @@ class SourceInfo:
     size: int
     modified_at: str
     properties: DocumentProperties = DocumentProperties()
+    sheet: str | None = None
 
 
 @dataclass(frozen=True)

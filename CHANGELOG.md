@@ -8,6 +8,17 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Several sheets in one workbook. "Add versions" offers three ways when the workbook has
+  more than one sheet: *one table* (the usual way, each file is a version; optionally a
+  chosen sheet), *several tables* (every ticked sheet becomes a dataset named
+  `<dataset> / <sheet>` and every file adds a version to each, each with its own column
+  definition) and *the sheets are the versions* (the ticked sheets of one workbook are
+  versions of one table; named and ordered by the sheet names when they are dates).
+  The sheet of every version is stored and shown in the list.
+- The catalog (schema version 3, a copy `catalog.db.v2.bak` is made when it is upgraded)
+  can follow one workbook for several datasets; each dataset gets its own exported
+  definition (`<project>.<dataset>.definition.json`). A workbook whose sheets are the
+  versions is not followed as a whole.
 - An application icon (a table with a changed, an added and a removed cell in front of
   an older sheet): window and taskbar icon, `assets/exactly.ico` for `exactly.exe` and
   the shortcut (`build.bat`, `dev-build.bat`, `shortcut.bat`). `scripts/make_icon.py`

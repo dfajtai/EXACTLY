@@ -12,6 +12,7 @@ import tempfile
 import tkinter as tk
 import webbrowser
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from tkinter import filedialog, font, messagebox, simpledialog, ttk
@@ -44,7 +45,15 @@ from exactly.gui.search_panel import SearchPanel
 from exactly.gui.settings_dialog import SettingsDialog
 from exactly.gui.shell import Page, Sidebar, Steps
 from exactly.gui.tasks import Progress, run_blocking
-from exactly.gui.workflow import AddResult, Status, Version, add_versions, plan_versions, summarize
+from exactly.gui.workflow import (
+    AddResult,
+    Status,
+    Version,
+    add_versions,
+    plan_sheet_versions,
+    plan_versions,
+    summarize,
+)
 from exactly.infrastructure.catalog import default_catalog_path
 from exactly.infrastructure.reporting import format_text
 from exactly.infrastructure.settings import load_settings, save_settings
@@ -288,17 +297,18 @@ class App:
 
         frame = ttk.Frame(parent)
         frame.pack(fill="both", expand=True, pady=(4, 0))
-        names = ("dataset", "seq", "saved", "file", "rows", "label", "state")
+        names = ("dataset", "seq", "saved", "file", "sheet", "rows", "label", "state")
         self.tree = ttk.Treeview(frame, columns=names, show="headings", selectmode="extended")
         scroll = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         for ident, title, width in (
-            ("dataset", "Dataset", 130),
-            ("seq", "#", 40),
-            ("saved", "File saved", 140),
-            ("file", "File", 260),
-            ("rows", "Rows", 70),
-            ("label", "Name", 200),
+            ("dataset", "Dataset", 120),
+            ("seq", "#", 36),
+            ("saved", "File saved", 130),
+            ("file", "File", 200),
+            ("sheet", "Sheet", 100),
+            ("rows", "Rows", 60),
+            ("label", "Name", 150),
             ("state", "", 80),
         ):
             self.tree.heading(ident, text=title)
@@ -626,6 +636,7 @@ class App:
                     info.seq,
                     local_text(info.source.modified_at),
                     info.source.name,
+                    info.source.sheet or "",
                     info.row_count,
                     info.label or "",
                     "● current" if is_current else "",
@@ -693,10 +704,36 @@ class App:
         request = dialog.result
         if request is None:
             return
+        if request.mode == "tables":
+            self._add_tables(project, request)
+            return
+        if request.mode == "sheets":
+            sheet_versions = plan_sheet_versions(request.versions[0].path, request.sheets)
+            request = replace(request, versions=tuple(sheet_versions))
         editor = self._definition_for(request)
         if editor is None:
             return
         self._store(project, request, editor)
+
+    def _add_tables(self, project: Path, request: AddRequest) -> None:
+        """Add every ticked sheet as a dataset of its own, one definition each."""
+        results: list[AddResult] = []
+        for sheet in request.sheets:
+            part = replace(
+                request, dataset=f"{request.dataset} / {sheet}", mode="file", sheets=(sheet,)
+            )
+            editor = self._definition_for(part)
+            if editor is None:
+                if messagebox.askyesno(TITLE, f"Skip the sheet '{sheet}' and go on with the next?"):
+                    continue
+                break
+            results.extend(self._store(project, part, editor, quiet=True))
+        if results:
+            failed = any(r.status is Status.FAILED for r in results)
+            shown = messagebox.showwarning if failed else messagebox.showinfo
+            shown(TITLE, summarize(results))
+            stored = sum(1 for r in results if r.status is Status.STORED)
+            self._say(f"Stored {stored} versions in {len(request.sheets)} tables.")
 
     def _definition_for(self, request: AddRequest) -> DefinitionEditor | None:
         """Prepare the definition for the new versions, asking if needed.
@@ -710,6 +747,10 @@ class App:
         def load(progress: Progress) -> TableDef | None:
             progress(f"Reading {first.name}", None)
             editor.open_workbook(first)
+            if request.sheets and request.mode != "sheets":
+                editor.set_layout(request.sheets[0], "", "")
+            elif request.mode == "sheets":
+                editor.set_layout(request.versions[0].sheet, "", "")
             editor.table_id = request.dataset
             stored = self._pending.get(self._key(request.dataset))
             if stored is None and request.dataset in self.project.datasets():
@@ -760,8 +801,13 @@ class App:
             self._update_saved()
             self._say(f"Definition of '{dataset}' changed; save it or add versions.")
 
-    def _store(self, project: Path, request: AddRequest, editor: DefinitionEditor) -> None:
-        """Store the versions and show how it went."""
+    def _store(
+        self, project: Path, request: AddRequest, editor: DefinitionEditor, quiet: bool = False
+    ) -> list[AddResult]:
+        """Store the versions and show how it went (``quiet``: the caller shows it)."""
+        table = editor.table_definition()
+        if request.mode == "sheets":
+            table = replace(table, sheet=None)  # every version names its own sheet
 
         def work(progress: Progress) -> list[AddResult]:
             def report(index: int, total: int, version: Version) -> None:
@@ -769,7 +815,7 @@ class App:
 
             return add_versions(
                 project,
-                editor.table_definition(),
+                table,
                 request.dataset,
                 request.versions,
                 backups_keep=self.settings.backups_keep,
@@ -781,7 +827,9 @@ class App:
         results = run_blocking(self.root, "Storing versions", work)
         self.project.open_project(project)
         self._remember(project)
-        if any(r.status is not Status.FAILED for r in results):
+        # A workbook whose sheets are the versions is not followed as a whole: reading it
+        # again would only give its first sheet as a new version.
+        if request.mode != "sheets" and any(r.status is not Status.FAILED for r in results):
             self._track_newest(project, request)
         stored = [r for r in results if r.status is Status.STORED]
         newest = None
@@ -791,10 +839,13 @@ class App:
         self._pending.pop(self._key(request.dataset), None)  # stored with the versions
         self._update_saved()
         self._refresh_list(select=newest)
+        if quiet:
+            return results
         failed = any(r.status is Status.FAILED for r in results)
         shown = messagebox.showwarning if failed else messagebox.showinfo
         shown(TITLE, summarize(results))
         self._say(f"Stored {len(stored)} of {len(results)} versions.")
+        return results
 
     # --- changes -----------------------------------------------------------
 
