@@ -12,19 +12,21 @@ import tempfile
 import tkinter as tk
 import webbrowser
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
 from exactly import display_version
 from exactly.domain.definition import TableDef
 from exactly.domain.filters import Filter
+from exactly.domain.models import SnapshotInfo
 from exactly.errors import ExactlyError, InputError
 from exactly.gui.backup_dialog import BackupsDialog
 from exactly.gui.catalog import ProjectIndex
 from exactly.gui.catalog_panel import CatalogPanel
 from exactly.gui.changes import ChangeModel, build_model
-from exactly.gui.changes_dialog import ChangesDialog
-from exactly.gui.chart_dialog import ChartDialog
+from exactly.gui.changes_page import ChangesActions, ChangesPage
+from exactly.gui.chart_panel import ChartPanel
 from exactly.gui.common import STRIPE, TITLE, apply_style, guarded, local_text
 from exactly.gui.dialogs import (
     DEFINITIONS,
@@ -34,29 +36,74 @@ from exactly.gui.dialogs import (
     DefinitionDialog,
 )
 from exactly.gui.editor import DefinitionEditor
+from exactly.gui.help import FILTER_HELP, QUICK_START, show_text
 from exactly.gui.log_panel import LogPanel
 from exactly.gui.logbuffer import LogBuffer
 from exactly.gui.project import ProjectView
-from exactly.gui.search_dialog import SearchDialog
+from exactly.gui.search_panel import SearchPanel
 from exactly.gui.settings_dialog import SettingsDialog
+from exactly.gui.shell import Page, Sidebar, Steps
 from exactly.gui.tasks import Progress, run_blocking
 from exactly.gui.workflow import AddResult, Status, Version, add_versions, plan_versions, summarize
 from exactly.infrastructure.catalog import default_catalog_path
 from exactly.infrastructure.reporting import format_text
 from exactly.infrastructure.settings import load_settings, save_settings
 from exactly.services.project import rename_snapshot, save_table_definition
-from exactly.services.search import ColumnValues, column_values, search_snapshot
+from exactly.services.search import ColumnValues, SearchResult, column_values, search_snapshot
 from exactly.services.series import collect_series, numeric_columns
 
 logger = logging.getLogger(__name__)
 
 _POLL_MILLISECONDS = 5000
 _PROJECTS = [("EXACTLY projects", "*.exactly"), ("All files", "*.*")]
-_HINT = (
-    "Start with 'Add versions…': choose the saved copies of your workbook. They are "
-    "ordered by date and stored as versions, so you can see what changed from one "
-    "to the next.\n\nAlready have a project? Use 'Open project…'."
+_START = (
+    "Welcome. Start with 'Add versions…': choose the saved copies of your workbook. "
+    "They are ordered by date and stored as versions, so you can see what changed "
+    "from one to the next. Already have a project? Open it."
 )
+SECTIONS = [
+    ("versions", "Versions"),
+    ("changes", "Changes"),
+    ("search", "Search"),
+    ("chart", "Chart"),
+    ("catalog", "Catalog"),
+    ("log", "Log"),
+]
+PAGES = [
+    (
+        "versions",
+        "Versions",
+        "Every saved copy of your workbook, oldest first. Select one and press 'Show changes'.",
+    ),
+    (
+        "changes",
+        "Changes",
+        "What was added, removed or modified between two versions. Open a row to see before "
+        "and after; use Filter... to narrow the rows.",
+    ),
+    (
+        "search",
+        "Search",
+        "Find the rows of one version that match a filter, for example one department with "
+        "a salary in a range. Save the result as CSV.",
+    ),
+    (
+        "chart",
+        "Chart",
+        "One curve per key (for example per person) for a numeric column over the versions.",
+    ),
+    (
+        "catalog",
+        "Catalog",
+        "All your projects, and the workbooks each one follows. Check them all at once and "
+        "store a new version for every workbook that changed.",
+    ),
+    (
+        "log",
+        "Log",
+        "What the program did, step by step. Useful to find out why something went wrong.",
+    ),
+]
 
 
 class App:
@@ -85,6 +132,9 @@ class App:
         package_logger.addHandler(self.log_buffer)
         root.bind("<Destroy>", lambda e: self._detach_log() if e.widget is root else None)
         self.status = tk.StringVar(value="Ready.")
+        self._seen: set[str] = set()
+        self._wanted: tuple[str, int, int] | None = None
+        self._context: dict[str, tuple[object, ...]] = {}
         footer = ttk.Frame(root)
         footer.pack(side="bottom", fill="x")
         self.saved_label = ttk.Label(footer, text="", padding=(14, 4))
@@ -92,23 +142,46 @@ class App:
         ttk.Label(footer, textvariable=self.status, style="Muted.TLabel", padding=(14, 4)).pack(
             side="left", fill="x"
         )
-        self.tabs = ttk.Notebook(root)
-        self.tabs.pack(fill="both", expand=True)
-        versions = ttk.Frame(self.tabs)
-        catalog = ttk.Frame(self.tabs)
-        self._catalog_tab = catalog
-        self.tabs.add(versions, text="  Versions  ")
-        self.tabs.add(catalog, text="  Catalog  ")
-        log = ttk.Frame(self.tabs)
-        self.tabs.add(log, text="  Log  ")
-        self._build_toolbar(versions)
-        self._build_body(versions)
-        self.catalog = CatalogPanel(catalog, ProjectIndex(), self._say, self._show_project)
-        self.log_panel = LogPanel(log, self.log_buffer)
-        self.tabs.bind("<<NotebookTabChanged>>", lambda _e: guarded(self._tab_changed)())
+        frame = ttk.Frame(root)
+        frame.pack(fill="both", expand=True)
+        self.sidebar = Sidebar(frame, TITLE, SECTIONS, self.show_page)
+        self.sidebar.frame.pack(side="left", fill="y")
+        tk.Frame(frame, width=1, background="#c5ccd8").pack(side="left", fill="y")
+        self.stage = ttk.Frame(frame)
+        self.stage.pack(side="left", fill="both", expand=True)
+        self.pages: dict[str, Page] = {
+            key: Page(self.stage, title, hint) for key, title, hint in PAGES
+        }
+        self._current_page = ""
+        self._build_versions(self.pages["versions"].body)
+        self.changes_page = ChangesPage(
+            self.pages["changes"].body,
+            ChangesActions(
+                load=self._load_changes,
+                open_report=self.show_report,
+                save_report=self.save_report,
+                columns=self._columns_of,
+                choices=lambda dataset, seqs: self._choices_for(dataset, seqs),
+            ),
+        )
+        self.changes_page.frame.pack(fill="both", expand=True)
+        self.search_panel = SearchPanel(
+            self.pages["search"].body, self._run_search, self._search_choices
+        )
+        self.search_panel.frame.pack(fill="both", expand=True)
+        self.chart_panel: ChartPanel | None = None
+        self.catalog = CatalogPanel(
+            self.pages["catalog"].body, ProjectIndex(), self._say, self._show_project
+        )
+        self.log_panel = LogPanel(self.pages["log"].body, self.log_buffer)
+        self._build_menu()
+        self._refresh_list()
+        self.show_page("versions")
         root.bind("<Control-o>", lambda _e: guarded(self.open_project)())
         root.bind("<Control-a>", lambda _e: guarded(self.add_versions)())
         root.bind("<Control-s>", lambda _e: guarded(self.save)())
+        for number, (key, _label) in enumerate(SECTIONS, start=1):
+            root.bind(f"<Control-Key-{number}>", partial(self._key_page, key))
         root.protocol("WM_DELETE_WINDOW", self._close)
         self._update_saved()
         root.after(_POLL_MILLISECONDS, self._poll_current)
@@ -130,10 +203,12 @@ class App:
             )
             self.root.title(f"* {TITLE} {display_version()}")
             self.save_button.state(["!disabled"])
+            self._file_menu.entryconfigure("Save", state="normal")
         else:
             self.saved_label.configure(text="✓ Everything is saved", style="Added.TLabel")
             self.root.title(f"{TITLE} {display_version()}")
             self.save_button.state(["disabled"])
+            self._file_menu.entryconfigure("Save", state="disabled")
 
     def save(self) -> None:
         """Save the definitions that were changed but not yet stored in their project."""
@@ -178,41 +253,40 @@ class App:
 
     # --- construction ------------------------------------------------------
 
-    def _build_toolbar(self, parent: tk.Misc) -> None:
-        """Create the row of main buttons."""
-        bar = ttk.Frame(parent, padding=(14, 12, 14, 6))
+    def _build_versions(self, parent: tk.Misc) -> None:
+        """Create the step guide, the toolbar, the version list and its buttons."""
+        self.steps = Steps(
+            parent,
+            [
+                ("Add versions", guarded(self.add_versions)),
+                ("Check columns", guarded(self.edit_definition)),
+                ("Review changes", guarded(self._step_changes)),
+                ("Analyse", guarded(self._step_analyse)),
+            ],
+        )
+        self.steps.frame.pack(fill="x", pady=(0, 10))
+        bar = ttk.Frame(parent)
         bar.pack(fill="x")
         ttk.Button(
             bar, text="Add versions…", style="Accent.TButton", command=guarded(self.add_versions)
         ).pack(side="left")
-        ttk.Button(bar, text="Open project…", command=guarded(self.open_project)).pack(
+        ttk.Button(bar, text="Definition…", command=guarded(self.edit_definition)).pack(
             side="left", padx=8
         )
-        ttk.Button(bar, text="Definition…", command=guarded(self.edit_definition)).pack(side="left")
         self.save_button = ttk.Button(bar, text="Save", command=guarded(self.save))
-        self.save_button.pack(side="left", padx=8)
-        ttk.Button(bar, text="Settings…", command=guarded(self.open_settings)).pack(side="right")
-        self.project_label = ttk.Label(bar, text="No project open", style="Muted.TLabel")
-        self.project_label.pack(side="left", padx=12)
-
-    def _build_body(self, parent: tk.Misc) -> None:
-        """Create the current-workbook bar, the version list and its buttons."""
-        bar = ttk.Frame(parent, padding=(14, 0, 14, 4))
-        bar.pack(fill="x")
+        self.save_button.pack(side="left")
         ttk.Button(bar, text="Update now", command=guarded(self.update_current)).pack(side="right")
         ttk.Button(bar, text="Set current…", command=guarded(self.set_current)).pack(
             side="right", padx=6
         )
-        ttk.Label(bar, text="Current workbook", style="Bold.TLabel").pack(side="left")
-        self.current_label = ttk.Label(bar, text="", style="Muted.TLabel")
+        cur = ttk.Frame(parent)
+        cur.pack(fill="x", pady=(8, 4))
+        ttk.Label(cur, text="Current workbook", style="Bold.TLabel").pack(side="left")
+        self.current_label = ttk.Label(cur, text="", style="Muted.TLabel")
         self.current_label.pack(side="left", padx=10)
 
-        box = ttk.Frame(parent)
-        box.pack(fill="both", expand=True, padx=14, pady=6)
-        self.hint = ttk.Label(box, text=_HINT, style="Muted.TLabel", wraplength=760)
-        self.hint.pack(anchor="w", pady=(4, 8))
-        frame = ttk.Frame(box)
-        frame.pack(fill="both", expand=True)
+        frame = ttk.Frame(parent)
+        frame.pack(fill="both", expand=True, pady=(4, 0))
         names = ("dataset", "seq", "saved", "file", "rows", "label", "state")
         self.tree = ttk.Treeview(frame, columns=names, show="headings", selectmode="extended")
         scroll = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
@@ -235,19 +309,15 @@ class App:
         self.tree.bind("<Double-1>", lambda _e: guarded(self.show_changes)())
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._refresh_current())
 
-        buttons = ttk.Frame(box)
+        buttons = ttk.Frame(parent)
         buttons.pack(fill="x", pady=(8, 0))
         ttk.Button(
             buttons,
-            text="Show changes…",
+            text="Show changes",
             style="Accent.TButton",
             command=guarded(self.show_changes),
         ).pack(side="left")
         ttk.Button(buttons, text="Rename…", command=guarded(self.rename)).pack(side="left", padx=6)
-        ttk.Button(buttons, text="Search…", command=guarded(self.open_search)).pack(side="left")
-        ttk.Button(buttons, text="Chart…", command=guarded(self.open_chart)).pack(
-            side="left", padx=6
-        )
         ttk.Button(buttons, text="Backups…", command=guarded(self.open_backups)).pack(side="left")
         ttk.Button(
             buttons, text="Export definition…", command=guarded(self.export_definition)
@@ -258,6 +328,68 @@ class App:
             style="Muted.TLabel",
         ).pack(side="left", padx=12)
 
+    def _build_menu(self) -> None:
+        """Create the menu bar."""
+        root = self.root
+        bar = tk.Menu(root)
+        files = tk.Menu(bar, tearoff=False)
+        files.add_command(
+            label="Open project…", accelerator="Ctrl+O", command=guarded(self.open_project)
+        )
+        files.add_command(
+            label="Add versions…", accelerator="Ctrl+A", command=guarded(self.add_versions)
+        )
+        files.add_command(label="Save", accelerator="Ctrl+S", command=guarded(self.save))
+        files.add_separator()
+        files.add_command(label="Settings…", command=guarded(self.open_settings))
+        files.add_separator()
+        files.add_command(label="Exit", command=self._close)
+        self._file_menu = files
+        project = tk.Menu(bar, tearoff=False)
+        project.add_command(label="Definition…", command=guarded(self.edit_definition))
+        project.add_command(label="Export definition…", command=guarded(self.export_definition))
+        project.add_separator()
+        project.add_command(label="Set current workbook…", command=guarded(self.set_current))
+        project.add_command(
+            label="Update from current workbook", command=guarded(self.update_current)
+        )
+        project.add_command(label="Rename version…", command=guarded(self.rename))
+        project.add_separator()
+        project.add_command(label="Backups…", command=guarded(self.open_backups))
+        view = tk.Menu(bar, tearoff=False)
+        for number, (key, label) in enumerate(SECTIONS, start=1):
+            view.add_command(
+                label=label,
+                accelerator=f"Ctrl+{number}",
+                command=partial(self.show_page, key),
+            )
+        help_menu = tk.Menu(bar, tearoff=False)
+        help_menu.add_command(
+            label="Quick start", command=lambda: show_text(root, "Quick start", QUICK_START)
+        )
+        help_menu.add_command(
+            label="How filters work", command=lambda: show_text(root, "Filters", FILTER_HELP)
+        )
+        help_menu.add_separator()
+        help_menu.add_command(label="About", command=self._about)
+        for label, menu in (
+            ("File", files),
+            ("Project", project),
+            ("View", view),
+            ("Help", help_menu),
+        ):
+            bar.add_cascade(label=label, menu=menu)
+        root.configure(menu=bar)
+
+    def _about(self) -> None:
+        """Show the version and where the settings live."""
+        messagebox.showinfo(
+            TITLE,
+            f"EXACTLY {display_version()}\n"
+            "EXcel Archiving and Change Tracking Log for Years\n\n"
+            f"Catalog: {self.catalog.index.path}",
+        )
+
     @staticmethod
     def _bold_font() -> font.Font:
         """The default font in bold."""
@@ -265,15 +397,146 @@ class App:
         bold.configure(weight="bold")
         return bold
 
-    def _tab_changed(self) -> None:
-        """Refresh the catalog when its tab is shown."""
-        if self.tabs.select() == str(self._catalog_tab):
-            self.catalog.refresh()
+    def show_page(self, key: str) -> None:
+        """Show one section of the window."""
+        if key != self._current_page and self._current_page:
+            self.pages[self._current_page].frame.pack_forget()
+        self._current_page = key
+        self.pages[key].frame.pack(fill="both", expand=True)
+        self.sidebar.select(key)
+        enter = {
+            "changes": self._enter_changes,
+            "search": self._enter_search,
+            "chart": self._enter_chart,
+            "catalog": self.catalog.refresh,
+        }.get(key)
+        if enter is not None:
+            guarded(enter)()
+
+    def _key_page(self, key: str, _event: object) -> None:
+        """Keyboard shortcut for a section."""
+        self.show_page(key)
 
     def _show_project(self, path: Path) -> None:
-        """Open a project and switch to the versions tab."""
+        """Open a project and switch to the versions page."""
         self.open_project(path)
-        self.tabs.select(0)
+        self.show_page("versions")
+
+    def _need_dataset(self, page: str) -> tuple[Path, str, list[SnapshotInfo]] | None:
+        """The open project, dataset and its versions, or an empty-state message on ``page``."""
+        project = self.project.path
+        dataset = self._current_dataset() if project else None
+        infos = [i for i in self.project.snapshots() if i.dataset == dataset]
+        if project is None or dataset is None or not infos:
+            self.pages[page].show_empty(
+                "Open a project, or add versions of a workbook, to get started.",
+                [
+                    ("Add versions…", guarded(self.add_versions)),
+                    ("Open project…", guarded(self.open_project)),
+                ],
+            )
+            return None
+        self.pages[page].show_body()
+        return project, dataset, infos
+
+    def _enter_changes(self) -> None:
+        """Fill the Changes page: the chosen pair, else the newest against the one before."""
+        found = self._need_dataset("changes")
+        if found is None:
+            return
+        _project, dataset, infos = found
+        if len(infos) < 2 and self._wanted is None:
+            self.pages["changes"].show_empty(
+                f"'{dataset}' has only one version, so there is nothing to compare yet. "
+                "Add the next saved copy of the workbook.",
+                [("Add versions…", guarded(self.add_versions))],
+            )
+            return
+        seqs = tuple(i.seq for i in infos)
+        key = (str(self.project.path), dataset, seqs)
+        wanted, self._wanted = self._wanted, None
+        if wanted is None:
+            if self._context.get("changes") == key:
+                return
+            wanted = (dataset, seqs[-2], seqs[-1])
+        self._context["changes"] = key
+        names = {i.seq: i.label or local_text(i.source.modified_at) for i in infos}
+        self.changes_page.show(wanted[0], names, wanted[1], wanted[2])
+        self._seen.add("changes")
+        self._update_steps()
+
+    def _enter_search(self) -> None:
+        """Fill the Search page for the selected dataset."""
+        found = self._need_dataset("search")
+        if found is None:
+            return
+        _project, dataset, infos = found
+        key = (str(self.project.path), dataset, tuple(i.seq for i in infos))
+        if self._context.get("search") != key:
+            self._context["search"] = key
+            selected = self._selection()
+            start = selected[0][1] if selected else infos[-1].seq
+            self.search_panel.show(dataset, infos, start)
+        self._seen.add("analyse")
+        self._update_steps()
+
+    def _enter_chart(self) -> None:
+        """Build the chart of a numeric column of the selected dataset."""
+        found = self._need_dataset("chart")
+        if found is None:
+            return
+        project, dataset, infos = found
+        key = (str(project), dataset, tuple(i.seq for i in infos))
+        self._seen.add("analyse")
+        self._update_steps()
+        if self._context.get("chart") == key:
+            return
+        columns = run_blocking(
+            self.root, "Looking for numeric columns", lambda _p: numeric_columns(project, dataset)
+        )
+        if not columns:
+            self.pages["chart"].show_empty(
+                f"'{dataset}' has no numeric column to chart.",
+                [("Back to the versions", lambda: self.show_page("versions"))],
+            )
+            self._context.pop("chart", None)
+            return
+        if self.chart_panel is not None:
+            self.chart_panel.frame.destroy()
+            self.chart_panel = None
+        seqs = [i.seq for i in infos]
+        self.chart_panel = ChartPanel(
+            self.pages["chart"].body,
+            dataset,
+            columns,
+            lambda column, where: collect_series(project, dataset, column, where),
+            self._columns_of(dataset, seqs[-1:]),
+            self._choices_for(dataset, seqs[-1:]),
+        )
+        self.chart_panel.frame.pack(fill="both", expand=True)
+        self._context["chart"] = key
+
+    def _step_changes(self) -> None:
+        """The "Review changes" step: open the Changes page."""
+        self.show_page("changes")
+
+    def _step_analyse(self) -> None:
+        """The "Analyse" step: open the Search page."""
+        self.show_page("search")
+
+    def _update_steps(self) -> None:
+        """Mark the finished steps of the guide and the next one."""
+        has = bool(self.project.snapshots())
+        reviewed = "changes" in self._seen
+        analysed = "analyse" in self._seen
+        self.steps.update(
+            [
+                "done" if has else "next",
+                "done" if has else "todo",
+                "done" if reviewed else ("next" if has else "todo"),
+                "done" if analysed else ("next" if reviewed else "todo"),
+            ]
+        )
 
     # --- projects ----------------------------------------------------------
 
@@ -341,7 +604,7 @@ class App:
     def _refresh_list(self, select: tuple[str, int] | None = None) -> None:
         """Show the project's versions; optionally select one."""
         path = self.project.path
-        self.project_label.configure(text=str(path) if path else "No project open")
+        self.sidebar.set_project(path.name if path else "No project open")
         self.tree.delete(*self.tree.get_children())
         self._rows = []
         snapshots = self.project.snapshots()
@@ -367,13 +630,21 @@ class App:
                     "● current" if is_current else "",
                 ),
             )
+        self._context.clear()
+        self._update_steps()
         if self._rows:
-            self.hint.pack_forget()
+            self.pages["versions"].show_body()
             target = self._rows.index(select) if select in self._rows else len(self._rows) - 1
             self.tree.selection_set(str(target))
             self.tree.see(str(target))
         else:
-            self.hint.pack(anchor="w", pady=(4, 8), before=self.tree.master)
+            self.pages["versions"].show_empty(
+                _START,
+                [
+                    ("Add versions…", guarded(self.add_versions)),
+                    ("Open project…", guarded(self.open_project)),
+                ],
+            )
         self._refresh_current()
 
     def _chosen_project(self, first_file: Path) -> Path:
@@ -545,43 +816,32 @@ class App:
         raise InputError("Select one version, or two versions of the same dataset.")
 
     def show_changes(self) -> None:
-        """Open a window with what changed in the selected version (or between two)."""
+        """Show what changed in the selected version (or between two) on the Changes page."""
         dataset, first, second = self._pair()
-        project = self.project.path
-        if first is None or project is None:
+        if first is None:
             raise InputError("The first version has nothing to compare with.")
-        heading = (
-            f"Version {second} of {dataset}"
-            if first == second - 1
-            else f"Version {first} → {second} of {dataset}"
-        )
+        self._wanted = (dataset, first, second)
+        self.show_page("changes")
 
-        def load(where: Filter | None) -> tuple[ChangeModel, Callable[[], str]]:
-            name, result = run_blocking(
-                self.root,
-                "Comparing versions",
-                lambda _progress: self.project.diff(dataset, first, second, where),
-            )
-            model = run_blocking(self.root, "Preparing the view", lambda _p: build_model(result))
-
-            def text_report() -> str:
-                return run_blocking(
-                    self.root,
-                    "Preparing the text report",
-                    lambda _p: format_text(result, f"{name} #{first}", f"{name} #{second}"),
-                )
-
-            return model, text_report
-
-        ChangesDialog(
+    def _load_changes(
+        self, dataset: str, first: int, second: int, where: Filter | None
+    ) -> tuple[ChangeModel, Callable[[], str]]:
+        """Compare two versions (only the rows of a filter) for the Changes page."""
+        name, result = run_blocking(
             self.root,
-            heading,
-            load,
-            lambda where: self.show_report(where),
-            lambda where: self.save_report(where),
-            self._columns_of(dataset, (first, second)),
-            self._choices_for(project, dataset, [first, second]),
+            "Comparing versions",
+            lambda _progress: self.project.diff(dataset, first, second, where),
         )
+        model = run_blocking(self.root, "Preparing the view", lambda _p: build_model(result))
+
+        def text_report() -> str:
+            return run_blocking(
+                self.root,
+                "Preparing the text report",
+                lambda _p: format_text(result, f"{name} #{first}", f"{name} #{second}"),
+            )
+
+        return model, text_report
 
     def _columns_of(self, dataset: str, seqs: Sequence[int]) -> list[str]:
         """The column names of some versions of a dataset (all of them, in order)."""
@@ -591,12 +851,13 @@ class App:
                 names.update(dict.fromkeys(info.columns))
         return list(names)
 
-    def _choices_for(
-        self, project: Path, dataset: str, seqs: Sequence[int]
-    ) -> Callable[[str], ColumnValues]:
+    def _choices_for(self, dataset: str, seqs: Sequence[int]) -> Callable[[str], ColumnValues]:
         """A function that lists the values of a column for the filter pick lists."""
+        project = self.project.path
 
         def choices(column: str) -> ColumnValues:
+            if project is None:
+                raise InputError("Open a project first.")
             return run_blocking(
                 self.root,
                 f"Reading the values of {column}",
@@ -605,28 +866,18 @@ class App:
 
         return choices
 
-    def open_search(self) -> None:
-        """Open the window that finds rows of a version with a filter."""
+    def _search_choices(self, seq: int) -> Callable[[str], ColumnValues]:
+        """Pick-list values for the Search page (one version)."""
+        return self._choices_for(self.search_panel.dataset, [seq])
+
+    def _run_search(self, seq: int, where: Filter | None) -> SearchResult:
+        """Find the rows of a version that match a filter."""
         project = self.project.path
-        selected = self._selection()
-        dataset = self._current_dataset()
-        if project is None or dataset is None:
-            raise InputError("Open a project and select a version of the dataset first.")
-        infos = [i for i in self.project.snapshots() if i.dataset == dataset]
-        if not infos:
-            raise InputError(f"'{dataset}' has no versions.")
-        start = selected[0][1] if selected else infos[-1].seq
-        SearchDialog(
-            self.root,
-            dataset,
-            infos,
-            start,
-            lambda seq, where: run_blocking(
-                self.root,
-                "Searching",
-                lambda _p: search_snapshot(project, dataset, seq, where),
-            ),
-            lambda seq: self._choices_for(project, dataset, [seq]),
+        if project is None:
+            raise InputError("Open a project first.")
+        dataset = self.search_panel.dataset
+        return run_blocking(
+            self.root, "Searching", lambda _p: search_snapshot(project, dataset, seq, where)
         )
 
     def open_backups(self) -> None:
@@ -644,27 +895,6 @@ class App:
             self._refresh_list()
             self.catalog.refresh()
             self._say(f"{project.name} was restored from a backup.")
-
-    def open_chart(self) -> None:
-        """Open the time chart of a numeric column of the selected dataset."""
-        project = self.project.path
-        dataset = self._current_dataset()
-        if project is None or dataset is None:
-            raise InputError("Open a project and select a version of the dataset first.")
-        columns = run_blocking(
-            self.root, "Looking for numeric columns", lambda _p: numeric_columns(project, dataset)
-        )
-        if not columns:
-            raise InputError(f"'{dataset}' has no numeric column to chart.")
-        seqs = [i.seq for i in self.project.snapshots() if i.dataset == dataset]
-        ChartDialog(
-            self.root,
-            dataset,
-            columns,
-            lambda column, where: collect_series(project, dataset, column, where),
-            self._columns_of(dataset, seqs[-1:]),
-            self._choices_for(project, dataset, seqs[-1:]),
-        )
 
     def rename(self) -> None:
         """Give the selected version another name."""
@@ -784,29 +1014,26 @@ class App:
         self.catalog.refresh()
         self._say(f"{entry.name}: {results[0].status} ({results[0].message})")
 
-    def _report(self, where: Filter | None = None) -> str:
-        """HTML report for the selection (only the rows of a filter, if given)."""
-        dataset, first, second = self._pair()
-        if first is None:
-            raise InputError("The first version has nothing to compare with.")
+    def _report(self, dataset: str, first: int, second: int, where: Filter | None) -> str:
+        """HTML report of two versions (only the rows of a filter, if given)."""
         return run_blocking(
             self.root,
             "Preparing the report",
             lambda _progress: self.project.report_html(dataset, first, second, where),
         )
 
-    def show_report(self, where: Filter | None = None) -> None:
-        """Open the HTML report for the selection in the browser."""
-        report = self._report(where)
+    def show_report(self, dataset: str, first: int, second: int, where: Filter | None) -> None:
+        """Open the HTML report of two versions in the browser."""
+        report = self._report(dataset, first, second, where)
         with tempfile.NamedTemporaryFile(
             "w", suffix=".html", prefix="exactly-", delete=False, encoding="utf-8"
         ) as handle:
             handle.write(report)
         webbrowser.open(Path(handle.name).as_uri())
 
-    def save_report(self, where: Filter | None = None) -> None:
-        """Save the HTML report for the selection as a file."""
-        report = self._report(where)
+    def save_report(self, dataset: str, first: int, second: int, where: Filter | None) -> None:
+        """Save the HTML report of two versions as a file."""
+        report = self._report(dataset, first, second, where)
         chosen = filedialog.asksaveasfilename(
             title="Save report", defaultextension=".html", filetypes=[("HTML", "*.html")]
         )

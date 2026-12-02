@@ -886,6 +886,19 @@ current design is built around the project.
   now covered by an import test). The Python 3.8 test environment on Linux has
   no tkinter, so widgets are not covered by automated tests, only the logic.
 
+### 15.6.3 Window layout
+
+`gui/shell.py` has the building blocks: `Sidebar` (section buttons, open project),
+`Page` (title, hint, content, and `show_empty` for a message with buttons) and `Steps`
+(the clickable four-step guide). `gui/app.py` keeps one `Page` per section in a stack
+and builds the menu bar. Entering a page calls a hook (`_enter_changes`, `_enter_search`,
+`_enter_chart`, catalog refresh) that fills it for the selected dataset; a context key
+(project, dataset, version numbers) avoids recomputing when nothing changed. Changes,
+search and chart are embedded panels (`changes_page.py`, `search_panel.py`,
+`chart_panel.py`), not windows; only editors and short questions stay modal. Built-in
+tkinter widgets only. Note: the option `*Font` set in `apply_style` overrides the
+font of ttk styles, so headings that must be larger get an explicit `font=`.
+
 ### 15.6.2 Row filters
 
 `domain/filters.py` (pure) holds a `Filter`: conditions (`column`, `op`, values,

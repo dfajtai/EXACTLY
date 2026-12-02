@@ -6,6 +6,16 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- GUI: new window layout. A menu bar (File, Project, View, Help) and a side bar with
+  the sections Versions, Changes, Search, Chart, Catalog and Log (Ctrl+1 to Ctrl+6).
+  Changes, Search and Chart are pages, not separate windows; Changes has two version
+  pickers. Every page has a title and a short hint, an empty project shows a welcome
+  message with buttons, and the Versions page has a clickable four-step guide
+  (Add versions, Check columns, Review changes, Analyse). Help > Quick start and
+  Help > How filters work explain the program.
+
 ### Added
 
 - Row filters (`domain/filters.py`): conditions on columns (equals, greater / less

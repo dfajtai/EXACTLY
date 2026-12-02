@@ -1,4 +1,4 @@
-"""Search: the rows of one version that match a filter."""
+"""Search: the rows of one version that match a filter (a panel inside a page)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 from exactly.domain.filters import Filter, canonical
 from exactly.domain.models import CellValue, SnapshotInfo
 from exactly.errors import ExactlyError
-from exactly.gui.common import TITLE, fit, guarded, local_text
+from exactly.gui.common import TITLE, guarded, local_text
 from exactly.gui.filter_bar import FilterBar
 from exactly.gui.filter_dialog import Choices
 from exactly.services.search import ColumnValues, SearchResult
@@ -20,47 +20,37 @@ _MIN_WIDTH = 70
 _MAX_WIDTH = 260
 
 
-class SearchDialog:
+class SearchPanel:
     """Pick a version, set a row filter, see the matching rows."""
 
     def __init__(
         self,
         parent: tk.Misc,
-        dataset: str,
-        infos: Sequence[SnapshotInfo],
-        start: int,
         search: Callable[[int, Filter | None], SearchResult],
         choices_for: Callable[[int], Choices],
     ) -> None:
-        """Build and show the window (it stays open next to the main window).
+        """Build the panel (the caller places ``frame``).
 
         Args:
-            parent: Window the search belongs to.
-            dataset: Dataset name, for the title.
-            infos: The versions of the dataset.
-            start: Number of the version to search first.
+            parent: Where to put it.
             search: Finds the matching rows of a version (slow; shows its own
                 progress window).
             choices_for: Gives, for a version number, the function that lists
                 the values of a column for the filter's pick lists.
         """
-        self._infos = {i.seq: i for i in infos}
+        self._infos: dict[int, SnapshotInfo] = {}
+        self._names: dict[int, str] = {}
         self._search = search
         self._choices_for = choices_for
+        self.dataset = ""
         self.where: Filter | None = None
         self.result: SearchResult | None = None
 
-        win = tk.Toplevel(parent)
-        self.window = win
-        win.title(f"{TITLE}: search in {dataset}")
-        fit(win, 1100, 640)
-        win.minsize(640, 420)
-        body = ttk.Frame(win, padding=14)
-        body.pack(fill="both", expand=True)
+        self.frame = ttk.Frame(parent)
+        body = self.frame
 
         buttons = ttk.Frame(body)
         buttons.pack(side="bottom", fill="x", pady=(10, 0))
-        ttk.Button(buttons, text="Close", command=win.destroy).pack(side="right")
         ttk.Button(buttons, text="Save rows as CSV…", command=guarded(self.save_csv)).pack(
             side="left"
         )
@@ -70,17 +60,12 @@ class SearchDialog:
         top = ttk.Frame(body)
         top.pack(fill="x", pady=(0, 8))
         ttk.Label(top, text="Version", style="Bold.TLabel").pack(side="left")
-        self._names = {seq: self._name(i) for seq, i in self._infos.items()}
-        self.version_var = tk.StringVar(value=self._names.get(start, ""))
-        box = ttk.Combobox(
-            top,
-            textvariable=self.version_var,
-            values=[self._names[s] for s in sorted(self._names)],
-            state="readonly",
-            width=44,
+        self.version_var = tk.StringVar()
+        self.version_box = ttk.Combobox(
+            top, textvariable=self.version_var, state="readonly", width=44
         )
-        box.pack(side="left", padx=8)
-        box.bind("<<ComboboxSelected>>", lambda _e: self._version_changed())
+        self.version_box.pack(side="left", padx=8)
+        self.version_box.bind("<<ComboboxSelected>>", lambda _e: self._version_changed())
 
         self.bar = FilterBar(body, self._columns, self._choices, self._refilter)
         self.bar.frame.pack(fill="x", pady=(0, 8))
@@ -94,9 +79,18 @@ class SearchDialog:
         horizontal.pack(side="bottom", fill="x")
         vertical.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
-        win.bind("<Escape>", lambda _e: win.destroy())
-        win.transient(parent.winfo_toplevel())
-        guarded(self._run)()
+
+    def show(self, dataset: str, infos: Sequence[SnapshotInfo], start: int) -> None:
+        """Search a dataset: list its versions and search ``start`` without a filter."""
+        if dataset != self.dataset:
+            self.where = None
+            self.bar.set(None)
+        self.dataset = dataset
+        self._infos = {i.seq: i for i in infos}
+        self._names = {seq: self._name(i) for seq, i in self._infos.items()}
+        self.version_box.configure(values=[self._names[s] for s in sorted(self._names)])
+        self.version_var.set(self._names.get(start, ""))
+        self._version_changed()
 
     # --- helpers -----------------------------------------------------------
 
@@ -128,7 +122,7 @@ class SearchDialog:
             messagebox.showinfo(
                 TITLE,
                 "The filter was cleared: this version has no column " + ", ".join(missing) + ".",
-                parent=self.window,
+                parent=self.frame,
             )
             self.where = None
             self.bar.set(None)
@@ -143,7 +137,7 @@ class SearchDialog:
         except ExactlyError as exc:
             self.where = before
             self.bar.set(before)
-            messagebox.showerror(TITLE, str(exc), parent=self.window)
+            messagebox.showerror(TITLE, str(exc), parent=self.frame)
 
     def _run(self) -> None:
         """Search and fill the table."""
@@ -171,10 +165,10 @@ class SearchDialog:
         """Save the rows shown as a CSV file (opens in Excel)."""
         result = self.result
         if result is None or not result.rows:
-            messagebox.showinfo(TITLE, "There are no rows to save.", parent=self.window)
+            messagebox.showinfo(TITLE, "There are no rows to save.", parent=self.frame)
             return
         chosen = filedialog.asksaveasfilename(
-            parent=self.window,
+            parent=self.frame,
             title="Save rows",
             defaultextension=".csv",
             filetypes=[("CSV", "*.csv")],

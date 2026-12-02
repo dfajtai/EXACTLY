@@ -95,21 +95,20 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   folder, which you can copy to the desktop (`shortcut.bat` makes it again).
 - `scripts\windows\try-big.bat [ROWS]` writes two large sample workbooks and opens
   the window, to try big tables.
-- `exactly gui` opens the window: "Add versions..." takes any number of saved
-  copies of a workbook, orders them by the date they were saved (the date is
-  the default label; reorder or relabel in the list), lets you check the
-  column meanings once (the key column is needed) and stores them all. The
-  list on the left shows every version, the right side what changed from the
-  previous one (or between two selected versions), with the HTML report one
-  click away. The Catalog tab is the index of projects (listed automatically when
-  you open them or add versions) with the workbooks tracked in each: "Check and
-  update" stores a version for every changed one, "Make reports" writes the
-  latest changes. "Settings..." sets the catalog location, backups and more
-  (`settings.json` in `%APPDATA%\EXACTLY`). *Chart...* draws a numeric column over the
-  versions, one curve per key (SVG and CSV export). *Backups...* lists, makes and
-  restores backup copies of the project. *Search...* finds the rows of a version that match a
-  filter; the same filter (conditions joined by AND / OR, NOT, lists, ranges) narrows the
-  changes and the chart. Needs tkinter, part of the normal Windows Python installer.
+- `exactly gui` opens the window (screenshots in `docs/screenshots`). A side bar switches
+  between *Versions*, *Changes*, *Search*, *Chart*, *Catalog* and *Log*; the menu bar has
+  the rest (File, Project, View, Help > Quick start). "Add versions..." takes any number
+  of saved copies of a workbook, orders them by the date they were saved (the date is
+  the default label), lets you check the column meanings once (the key column is
+  needed) and stores them all. *Changes* compares two versions (colours, openable rows
+  with before and after, HTML report). *Search* and the filter of *Changes* and *Chart*
+  keep the rows that match conditions joined by AND / OR, with NOT, lists and ranges.
+  *Chart* draws a numeric column over the versions, one curve per key (SVG and CSV).
+  *Catalog* is the index of projects with the workbooks tracked in each ("Check and
+  update" stores a version for every changed one). *Settings...* (File menu) sets the
+  catalog location, backups and more (`settings.json` in `%APPDATA%\EXACTLY`). *Backups...*
+  lists, makes and restores backup copies of the project. Needs tkinter, part of the
+  normal Windows Python installer.
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
   full log. Run `exactly COMMAND --help` for all options.
 

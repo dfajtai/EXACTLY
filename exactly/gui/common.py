@@ -73,6 +73,7 @@ def apply_style(root: tk.Tk) -> None:
     style.configure("Title.TLabel", font=big)
     style.configure("Bold.TLabel", font=bold)
     style.configure("Muted.TLabel", foreground=MUTED)
+    style.configure("Accent.TLabel", foreground=ACCENT, font=bold)
     style.configure("Warning.TLabel", foreground=WARNING)
     style.configure("Added.TLabel", foreground="#15803d", font=bold)
     style.configure("Removed.TLabel", foreground="#b91c1c", font=bold)

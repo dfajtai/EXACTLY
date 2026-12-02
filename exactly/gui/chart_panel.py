@@ -1,4 +1,4 @@
-"""The time chart window: one curve per key for a chosen column over the versions."""
+"""The time chart: one curve per key for a chosen column over the versions."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 from exactly.domain.filters import Filter
 from exactly.errors import ExactlyError
 from exactly.gui import chart
-from exactly.gui.common import TITLE, fit, guarded
+from exactly.gui.common import TITLE, guarded
 from exactly.gui.filter_bar import FilterBar
 from exactly.gui.filter_dialog import Choices
 from exactly.gui.tasks import run_blocking
@@ -20,7 +20,7 @@ _LEGEND_LIMIT = 12
 _TOP = 10
 
 
-class ChartDialog:
+class ChartPanel:
     """Choose a column and the keys to follow, and see them over time."""
 
     def __init__(
@@ -32,7 +32,7 @@ class ChartDialog:
         filter_columns: Sequence[str],
         choices: Choices,
     ) -> None:
-        """Build and show the window (it stays open next to the main window).
+        """Build the chart (the caller places ``frame``).
 
         Args:
             parent: Window the chart belongs to.
@@ -52,16 +52,11 @@ class ChartDialog:
         self._scene: chart.Scene | None = None
         self._redraw_job: str | None = None
 
-        win = tk.Toplevel(parent)
-        self.window = win
-        win.title(f"{TITLE}: chart of {dataset}")
-        fit(win, 1180, 720)
-        win.minsize(820, 520)
-        win.transient(parent.winfo_toplevel())
+        win = ttk.Frame(parent)
+        self.frame = win
 
         buttons = ttk.Frame(win, padding=(14, 6, 14, 10))
         buttons.pack(side="bottom", fill="x")
-        ttk.Button(buttons, text="Close", command=win.destroy).pack(side="right")
         ttk.Button(buttons, text="Save as SVG…", command=guarded(self.save_svg)).pack(side="left")
         ttk.Button(buttons, text="Save data as CSV…", command=guarded(self.save_csv)).pack(
             side="left", padx=6
@@ -147,7 +142,6 @@ class ChartDialog:
         self.canvas.bind("<Configure>", lambda _e: self._later())
         self.canvas.bind("<Motion>", self._hover)
         self.canvas.bind("<Leave>", lambda _e: self._describe())
-        win.bind("<Escape>", lambda _e: win.destroy())
 
         guarded(self._reload)()
 
@@ -177,7 +171,7 @@ class ChartDialog:
         except ExactlyError as exc:
             self.where = before
             self.bar.set(before)
-            messagebox.showerror(TITLE, str(exc), parent=self.window)
+            messagebox.showerror(TITLE, str(exc), parent=self.frame)
 
     def _fill_keys(self) -> None:
         """List the keys that match the search; keep the chosen ones selected."""
@@ -319,7 +313,7 @@ class ChartDialog:
         if self.data is None:
             return
         chosen = filedialog.asksaveasfilename(
-            parent=self.window,
+            parent=self.frame,
             title="Save chart",
             defaultextension=".svg",
             initialfile=f"{self.data.dataset}-{self.data.column}.svg",
@@ -334,7 +328,7 @@ class ChartDialog:
         if self.data is None:
             return
         chosen = filedialog.asksaveasfilename(
-            parent=self.window,
+            parent=self.frame,
             title="Save data",
             defaultextension=".csv",
             initialfile=f"{self.data.dataset}-{self.data.column}.csv",
