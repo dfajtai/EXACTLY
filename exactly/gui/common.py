@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sys
 import tkinter as tk
@@ -22,6 +23,22 @@ STRIPE = "#f5f7fa"
 WARNING = "#a05000"
 
 
+_error_reporter: Callable[[str], None] | None = None
+
+
+def set_error_reporter(reporter: Callable[[str], None] | None) -> None:
+    """Let the status bar (or nobody) know about every error ``guarded`` shows."""
+    global _error_reporter
+    _error_reporter = reporter
+
+
+def _report_error(message: str) -> None:
+    """Pass an error to the reporter; it must never hide the real error."""
+    if _error_reporter is not None:
+        with contextlib.suppress(Exception):  # a status bar problem must not hide the message box
+            _error_reporter(message)
+
+
 def guarded(action: Callable[[], None]) -> Callable[[], None]:
     """Wrap an event handler so errors become a message box, never a crash."""
 
@@ -30,9 +47,11 @@ def guarded(action: Callable[[], None]) -> Callable[[], None]:
             action()
         except ExactlyError as exc:
             logger.debug("Action failed", exc_info=True)
+            _report_error(str(exc))
             messagebox.showerror(TITLE, str(exc))
         except Exception:  # last line of defense: keep the window alive
             logger.exception("Unexpected error in the GUI")
+            _report_error("Unexpected error. This is a bug.")
             messagebox.showerror(
                 TITLE,
                 "Unexpected error. This is a bug. Run with --log-file to capture details.",

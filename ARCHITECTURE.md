@@ -937,7 +937,12 @@ and builds the menu bar. Entering a page calls a hook (`_enter_changes`, `_enter
 `_enter_chart`, catalog refresh) that fills it for the selected dataset; a context key
 (project, dataset, version numbers) avoids recomputing when nothing changed. Changes,
 search and chart are embedded panels (`changes_page.py`, `search_panel.py`,
-`chart_panel.py`), not windows; only editors and short questions stay modal. Built-in
+`chart_panel.py`), not windows; only editors and short questions stay modal. The status bar
+(`statusbar.py`, rules in `lamp.py`) gets its events from `tasks.run_blocking` (a listener for
+start, step and end), from `common.guarded` (errors), from `App._say` and from a poll of the
+log buffer for warnings logged by helper threads; widgets are only touched on the window's
+thread. Project sections are greyed out through `Sidebar.set_enabled`, but stay clickable so a
+message can say why. Built-in
 tkinter widgets only. Note: the option `*Font` set in `apply_style` overrides the
 font of ttk styles, so headings that must be larger get an explicit `font=`.
 

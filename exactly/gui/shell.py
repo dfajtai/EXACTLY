@@ -7,12 +7,13 @@ way on Windows 7 and newer.
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from tkinter import font, ttk
 
 from exactly.gui.common import ACCENT, MUTED
 
 INK = "#1f2937"
+DISABLED_INK = "#9aa3b2"
 SIDEBAR_BG = "#e8ecf2"
 SIDEBAR_HOVER = "#d9e0ea"
 SIDEBAR_ACTIVE = "#ffffff"
@@ -50,6 +51,7 @@ class Sidebar:
         self._on_select = on_select
         self._rows: dict[str, tuple[tk.Frame, tk.Frame, tk.Label]] = {}
         self._active: str | None = None
+        self._disabled: set[str] = set()
 
         tk.Label(
             self.frame,
@@ -111,11 +113,33 @@ class Sidebar:
         """Colour a section button for its state."""
         row, bar, text = self._rows[key]
         active = key == self._active
+        off = key in self._disabled
+        hover = hover and not off
         colour = SIDEBAR_ACTIVE if active else (SIDEBAR_HOVER if hover else SIDEBAR_BG)
         for widget in (row, text):
             widget.configure(background=colour)
         bar.configure(background=ACCENT if active else colour)
-        text.configure(font=self._bold if active else self._plain)
+        text.configure(
+            font=self._bold if active else self._plain,
+            foreground=DISABLED_INK if off else INK,
+        )
+
+    def set_enabled(self, keys: Iterable[str], enabled: bool) -> None:
+        """Grey out (or restore) sections.
+
+        A greyed-out section can still be clicked, so the window can say why it is
+        not available.
+        """
+        for key in keys:
+            if key not in self._rows:
+                continue
+            if enabled:
+                self._disabled.discard(key)
+            else:
+                self._disabled.add(key)
+            for widget in self._rows[key]:
+                widget.configure(cursor="hand2" if enabled else "arrow")
+            self._paint(key)
 
     def select(self, key: str) -> None:
         """Mark a section as the one shown."""

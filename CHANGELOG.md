@@ -24,6 +24,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Status bar: a lamp (green = ready, yellow = working or something to look at such as a
+  warning or an unsaved definition, red = the last action failed), the current step or the
+  last message, and a progress bar for long tasks (reading, storing, comparing). Errors,
+  warnings logged by background work, and every catalog action (removing from the list,
+  stopping tracking, notes, switching on or off) now show in it; the questions say exactly
+  what is removed and that nothing is deleted from disk.
+- Versions, Changes, Search and Chart are greyed out (and the Project menu items disabled)
+  until a project is open; clicking one says why. The Catalog and the Log are always available.
 - The Catalog is the first section of the side bar and the page the program opens with
   (Ctrl+1); with no project yet it shows a welcome with New project, Add versions, Open
   project and Find projects in folder. The other sections move down by one (Ctrl+2 to Ctrl+6).

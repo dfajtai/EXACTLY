@@ -7,6 +7,7 @@ Only widgets and event wiring; the logic is in ``project``, ``workflow`` and
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import tempfile
 import tkinter as tk
@@ -30,7 +31,15 @@ from exactly.gui.catalog_panel import CatalogPanel
 from exactly.gui.changes import ChangeModel, build_model
 from exactly.gui.changes_page import ChangesActions, ChangesPage
 from exactly.gui.chart_panel import ChartPanel
-from exactly.gui.common import STRIPE, TITLE, apply_icon, apply_style, guarded, local_text
+from exactly.gui.common import (
+    STRIPE,
+    TITLE,
+    apply_icon,
+    apply_style,
+    guarded,
+    local_text,
+    set_error_reporter,
+)
 from exactly.gui.dialogs import (
     DEFINITIONS,
     WORKBOOKS,
@@ -41,13 +50,15 @@ from exactly.gui.dialogs import (
 )
 from exactly.gui.editor import DefinitionEditor
 from exactly.gui.help import FILTER_HELP, QUICK_START, show_text
+from exactly.gui.lamp import ERROR, OK, WARN
 from exactly.gui.log_panel import LogPanel
 from exactly.gui.logbuffer import LogBuffer
 from exactly.gui.project import ProjectView
 from exactly.gui.search_panel import SearchPanel
 from exactly.gui.settings_dialog import SettingsDialog
 from exactly.gui.shell import Page, Sidebar, Steps
-from exactly.gui.tasks import Progress, run_blocking
+from exactly.gui.statusbar import StatusBar
+from exactly.gui.tasks import Progress, run_blocking, set_activity_listener
 from exactly.gui.workflow import (
     AddResult,
     Status,
@@ -68,6 +79,8 @@ from exactly.services.sheets import FILE_MODE, SHEETS_MODE
 logger = logging.getLogger(__name__)
 
 _POLL_MILLISECONDS = 5000
+_LOG_POLL_MILLISECONDS = 400
+PROJECT_PAGES = frozenset({"versions", "changes", "search", "chart"})
 _PROJECTS = [("EXACTLY projects", "*.exactly"), ("All files", "*.*")]
 _START = (
     "Welcome. A project is one file that keeps every version of your tables. "
@@ -146,17 +159,15 @@ class App:
         )  # the log tab filters; console handlers have their own level
         package_logger.addHandler(self.log_buffer)
         root.bind("<Destroy>", lambda e: self._detach_log() if e.widget is root else None)
-        self.status = tk.StringVar(value="Ready.")
         self._seen: set[str] = set()
+        self._status_mark = 0
         self._wanted: tuple[str, int, int] | None = None
         self._context: dict[str, tuple[object, ...]] = {}
-        footer = ttk.Frame(root)
-        footer.pack(side="bottom", fill="x")
-        self.saved_label = ttk.Label(footer, text="", padding=(14, 4))
-        self.saved_label.pack(side="right")
-        ttk.Label(footer, textvariable=self.status, style="Muted.TLabel", padding=(14, 4)).pack(
-            side="left", fill="x"
-        )
+        self.statusbar = StatusBar(root)
+        self.statusbar.frame.pack(side="bottom", fill="x")
+        self.saved_label = self.statusbar.saved_label
+        set_activity_listener(self._activity)
+        set_error_reporter(lambda message: self._say(f"Error: {message}", ERROR))
         frame = ttk.Frame(root)
         frame.pack(fill="both", expand=True)
         self.sidebar = Sidebar(frame, TITLE, SECTIONS, self.show_page)
@@ -196,6 +207,7 @@ class App:
         self._build_menu()
         self._refresh_list()
         self.show_page("catalog")
+        root.after(_LOG_POLL_MILLISECONDS, self._poll_log)
         root.bind("<Control-n>", lambda _e: guarded(self.new_project)())
         root.bind("<Control-o>", lambda _e: guarded(self.open_project)())
         root.bind("<Control-a>", lambda _e: guarded(self.add_versions)())
@@ -216,6 +228,7 @@ class App:
     def _update_saved(self) -> None:
         """Show whether anything is waiting to be saved."""
         waiting = [dataset for _project, dataset in self._pending]
+        self.statusbar.set_pending(bool(waiting))
         if waiting:
             self.saved_label.configure(
                 text="● Not saved: definition of " + ", ".join(f"'{d}'" for d in waiting),
@@ -263,13 +276,49 @@ class App:
         self.root.destroy()
 
     def _detach_log(self) -> None:
-        """Stop collecting log entries when the window goes away."""
+        """Stop collecting log entries and listening for tasks when the window goes away."""
         logging.getLogger("exactly").removeHandler(self.log_buffer)
+        set_activity_listener(None)
+        set_error_reporter(None)
 
-    def _say(self, text: str) -> None:
-        """Show a message in the status line and keep it in the log."""
-        self.status.set(text)
-        logger.info("%s", text)
+    def _say(self, text: str, level: str = OK) -> None:
+        """Show a message in the status bar (the lamp follows ``level``) and keep it in the log.
+
+        A message that says "fine" still turns the lamp yellow when a warning was logged
+        since the last message: the warning would be lost under it otherwise.
+        """
+        unseen = self.log_buffer.lines(after=self._status_mark, minimum=logging.WARNING)
+        if level == OK and unseen:
+            level = WARN
+            text += "  ·  there are warnings: see the Log page"
+        self.statusbar.say(text, level)
+        {OK: logger.info, WARN: logger.warning, ERROR: logger.error}[level]("%s", text)
+        self._status_mark = self.log_buffer.last_number
+
+    def _activity(self, event: str, text: str, value: float | bool | None) -> None:
+        """Show what a background task is doing (called by ``run_blocking``)."""
+        if event == "start":
+            self.statusbar.start(text)
+        elif event == "step":
+            fraction = value if isinstance(value, float) else None
+            self.statusbar.step(text, fraction)
+        else:
+            self.statusbar.finish(text, bool(value))
+
+    def _poll_log(self) -> None:
+        """Turn warnings and errors logged by background work into the lamp and a message."""
+        try:
+            if not self.statusbar.busy:
+                lines = self.log_buffer.lines(after=self._status_mark, minimum=logging.WARNING)
+                if lines:
+                    self._status_mark = lines[-1].number
+                    worst = max(line.level for line in lines)
+                    match = re.match(r"\S+\s+\w+\s+(.*)", lines[-1].text)
+                    message = match.group(1).splitlines()[0] if match else lines[-1].text
+                    level = ERROR if worst >= logging.ERROR else WARN
+                    self.statusbar.say(message, level)
+        finally:
+            self.root.after(_LOG_POLL_MILLISECONDS, self._poll_log)
 
     # --- construction ------------------------------------------------------
 
@@ -389,6 +438,7 @@ class App:
         files.add_command(label="Exit", command=self._close)
         self._file_menu = files
         project = tk.Menu(bar, tearoff=False)
+        self._project_menu = project
         project.add_command(label="Definition…", command=guarded(self.edit_definition))
         project.add_command(label="Export definition…", command=guarded(self.export_definition))
         project.add_separator()
@@ -403,6 +453,7 @@ class App:
         project.add_separator()
         project.add_command(label="Backups…", command=guarded(self.open_backups))
         view = tk.Menu(bar, tearoff=False)
+        self._view_menu = view
         for number, (key, label) in enumerate(SECTIONS, start=1):
             view.add_command(
                 label=label,
@@ -426,6 +477,18 @@ class App:
         ):
             bar.add_cascade(label=label, menu=menu)
         root.configure(menu=bar)
+
+    def _update_enabled(self) -> None:
+        """Make the project sections and menu items available only with a project open."""
+        has = self.project.path is not None
+        self.sidebar.set_enabled(PROJECT_PAGES, has)
+        state = "normal" if has else "disabled"
+        for index in range((self._project_menu.index("end") or 0) + 1):
+            if self._project_menu.type(index) == "command":
+                self._project_menu.entryconfigure(index, state=state)
+        for key, label in SECTIONS:
+            if key in PROJECT_PAGES:
+                self._view_menu.entryconfigure(label, state=state)
 
     def _fill_recent(self) -> None:
         """List the projects of the catalog, most recently used first."""
@@ -463,6 +526,9 @@ class App:
 
     def show_page(self, key: str) -> None:
         """Show one section of the window."""
+        if key in PROJECT_PAGES and self.project.path is None:
+            self._say("Open or create a project first (see the Catalog).", WARN)
+            return
         if key != self._current_page and self._current_page:
             self.pages[self._current_page].frame.pack_forget()
         self._current_page = key
@@ -731,6 +797,7 @@ class App:
                 f"{len(snapshots)} versions"
             )
             self.sidebar.set_project(f"{path.name}\n{counts}")
+        self._update_enabled()
         values = [ALL_DATASETS, *datasets]
         self.filter_box.configure(values=values)
         if select is not None and select[0] in datasets:

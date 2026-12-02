@@ -328,14 +328,21 @@ class CatalogPanel:
         if note is not None:
             self.index.set_note(row.record.path, note)
             self.refresh()
+            self._say(f"Note of {Path(row.record.path).name} saved.")
 
     def forget(self) -> None:
         """Take the selected project off the list."""
         row = self._one_project()
         name = Path(row.record.path).name
-        if messagebox.askyesno(TITLE, f"Remove {name} from the list?\nThe file stays."):
+        question = (
+            f"Remove {name} from the catalog list?\n\n"
+            "Only the list entry goes. Nothing is deleted from disk: the project file and "
+            "all its versions stay, and you can add it to the list again."
+        )
+        if messagebox.askyesno(TITLE, question, default="no"):
             self.index.forget(row.record.path)
             self.refresh()
+            self._say(f"Removed {name} from the list. The file and its versions stay.")
 
     # --- tracked workbook actions -----------------------------------------
 
@@ -414,6 +421,7 @@ class CatalogPanel:
         for entry in selected:
             self.index.set_enabled(entry.id, not entry.enabled)
         self.refresh()
+        self._say(f"Switched {len(selected)} tracked workbook(s) on or off.")
 
     def untrack(self) -> None:
         """Stop tracking the selected workbooks."""
@@ -421,10 +429,16 @@ class CatalogPanel:
         if not selected:
             raise InputError("Select a tracked workbook first.")
         names = ", ".join(e.name for e in selected)
-        if messagebox.askyesno(TITLE, f"Stop tracking {names}?\nFiles and stored versions stay."):
+        question = (
+            f"Stop tracking {names}?\n\n"
+            "Only the following ends. Nothing is deleted from disk: the workbook and the "
+            "stored versions stay, and you can track it again."
+        )
+        if messagebox.askyesno(TITLE, question, default="no"):
             for entry in selected:
                 self.index.untrack(entry.id)
             self.refresh()
+            self._say(f"Stopped tracking {names}. The files and stored versions stay.")
 
     @staticmethod
     def _summary(results: list[EntryResult]) -> None:

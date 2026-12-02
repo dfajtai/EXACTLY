@@ -55,3 +55,32 @@ def test_keeps_the_window_alive_and_shows_progress(root: tk.Tk) -> None:
     assert name != threading.main_thread().name  # ran on a helper thread
     assert len(ticks) > 5  # the event loop kept running meanwhile
     assert not [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]  # busy window gone
+
+
+def test_the_listener_hears_start_steps_and_end() -> None:
+    from exactly.gui import tasks
+
+    events: list[tuple[str, str, object]] = []
+    tasks.set_activity_listener(lambda event, text, value: events.append((event, text, value)))
+    try:
+
+        def work(progress: tasks.Progress) -> int:
+            progress("half way", 0.5)
+            time.sleep(0.1)
+            return 7
+
+        assert tasks.run_blocking(None, "Counting", work, delay=60) == 7  # type: ignore[arg-type]
+        assert events[0] == ("start", "Counting", None)
+        assert ("step", "half way", 0.5) in events
+        assert events[-1] == ("end", "Counting", True)
+
+        events.clear()
+
+        def failing(progress: tasks.Progress) -> None:
+            raise ValueError("boom")
+
+        with pytest.raises(ValueError):
+            tasks.run_blocking(None, "Failing", failing, delay=60)  # type: ignore[arg-type]
+        assert events[-1] == ("end", "Failing", False)
+    finally:
+        tasks.set_activity_listener(None)

@@ -25,6 +25,10 @@ EXACTLY keeps every saved copy of an Excel table as a version and shows what cha
 
 Also: Catalog (the home page) lists your projects and the workbooks they follow; Delete (or the right mouse button) removes a project from the list or stops tracking a workbook, after asking; Log shows what the program did (useful when something goes wrong); Project > Backups restores earlier copies of the project file.
 
+The lamp at the bottom left: green = ready, yellow = working, or something to look at (a warning, a definition not saved), red = the last action failed. Next to it the current step; a bar shows how far a long task is.
+
+Versions, Changes, Search and Chart are greyed out until a project is open (open or create one in the Catalog).
+
 The project is one file (.exactly). Nothing is changed in your workbooks.
 """
 

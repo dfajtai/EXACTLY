@@ -8,6 +8,7 @@ other input.
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 import tkinter as tk
@@ -22,6 +23,24 @@ T = TypeVar("T")
 Progress = TypingCallable[[str, "float | None"], None]
 
 _POLL_SECONDS = 0.03
+
+#: ``listener(event, text, value)`` for the status bar: ``start`` (title), ``step``
+#: (text and fraction) and ``end`` (title and whether it worked), always on the window's thread.
+ActivityListener = TypingCallable[[str, str, "float | bool | None"], None]
+_listener: ActivityListener | None = None
+
+
+def set_activity_listener(listener: ActivityListener | None) -> None:
+    """Tell the status bar (or nobody) about every task that ``run_blocking`` runs."""
+    global _listener
+    _listener = listener
+
+
+def _notify(event: str, text: str, value: float | bool | None = None) -> None:
+    """Pass an event to the listener; it must never break the task."""
+    if _listener is not None:
+        with contextlib.suppress(Exception):  # a status bar problem must not stop the work
+            _listener(event, text, value)
 
 
 class _State:
@@ -118,17 +137,23 @@ def run_blocking(
     thread.start()
     started = time.monotonic()
     window: _BusyWindow[T] | None = None
+    _notify("start", title)
+    shown: tuple[str, float | None] | None = None
     try:
         while thread.is_alive():
             if window is None and time.monotonic() - started > delay:
                 window = _BusyWindow(parent, title)
             thread.join(_POLL_SECONDS)
+            if (state.text, state.fraction) != shown:
+                shown = (state.text, state.fraction)
+                _notify("step", state.text, state.fraction)
             if window is not None:
                 window.show(state.text, state.fraction)
                 parent.update()
     finally:
         if window is not None:
             window.close()
+        _notify("end", title, not errors)
     if errors:
         raise errors[0]
     return results[0]

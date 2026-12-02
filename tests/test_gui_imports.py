@@ -22,6 +22,7 @@ MODULES = [
     "exactly.gui.chart_panel",
     "exactly.gui.help",
     "exactly.gui.shell",
+    "exactly.gui.statusbar",
     "exactly.gui.log_panel",
     "exactly.gui.dialogs",
     "exactly.gui.filter_bar",
