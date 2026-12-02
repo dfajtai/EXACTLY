@@ -6,6 +6,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Chart: the list of keys has the whole height of the page (about 13 rows visible instead of 4),
+  with a count of the chosen and shown keys under it; the other settings (variable, time axis,
+  curves, row filter) are in a compact strip above the chart.
+
 ## [0.1.6] - 2026-12-02
 
 ### Changed

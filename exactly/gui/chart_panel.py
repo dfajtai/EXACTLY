@@ -64,42 +64,11 @@ class ChartPanel:
         self.info = tk.StringVar(value="")
         ttk.Label(buttons, textvariable=self.info, style="Muted.TLabel").pack(side="left", padx=12)
 
+        # left: the keys, with the whole height of the window
         side = ttk.Frame(win, padding=(14, 12, 6, 0), width=290)
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
-        ttk.Label(side, text="Variable", style="Bold.TLabel").pack(anchor="w")
-        self.column_var = tk.StringVar(value=columns[0])
-        box = ttk.Combobox(
-            side, textvariable=self.column_var, values=columns, state="readonly", width=28
-        )
-        box.pack(fill="x", pady=(2, 10))
-        box.bind("<<ComboboxSelected>>", lambda _e: guarded(self._reload)())
-
-        ttk.Label(side, text="Rows", style="Bold.TLabel").pack(anchor="w")
-        self.bar = FilterBar(side, lambda: filter_columns, choices, self._refilter, compact=True)
-        self.bar.frame.pack(fill="x", pady=(2, 10))
-
-        ttk.Label(side, text="Time axis", style="Bold.TLabel").pack(anchor="w")
-        self.x_var = tk.StringVar(value=chart.BY_DATE)
-        for text, value in (
-            ("By the date files were saved", chart.BY_DATE),
-            ("By version", chart.BY_VERSION),
-        ):
-            ttk.Radiobutton(
-                side, text=text, value=value, variable=self.x_var, command=self._redraw
-            ).pack(anchor="w")
-        ttk.Label(side, text="Curves", style="Bold.TLabel").pack(anchor="w", pady=(10, 0))
-        self.mode_var = tk.StringVar(value=chart.PER_KEY)
-        for text, value in (
-            ("One per key", chart.PER_KEY),
-            ("Average of the chosen keys", chart.AVERAGE),
-            ("Sum of the chosen keys", chart.TOTAL),
-        ):
-            ttk.Radiobutton(
-                side, text=text, value=value, variable=self.mode_var, command=self._redraw
-            ).pack(anchor="w")
-
-        ttk.Label(side, text="Keys", style="Bold.TLabel").pack(anchor="w", pady=(10, 0))
+        ttk.Label(side, text="Keys", style="Bold.TLabel").pack(anchor="w")
         self.search_var = tk.StringVar()
         search = ttk.Entry(side, textvariable=self.search_var)
         search.pack(fill="x", pady=(2, 4))
@@ -118,8 +87,12 @@ class ChartPanel:
                 row=number // 2, column=number % 2, sticky="ew", padx=(0, 4), pady=(0, 4)
             )
         quick.columnconfigure((0, 1), weight=1)
+        self.key_count = tk.StringVar(value="")
+        ttk.Label(side, textvariable=self.key_count, style="Muted.TLabel").pack(
+            side="bottom", anchor="w", pady=(2, 8)
+        )
         list_frame = ttk.Frame(side)
-        list_frame.pack(fill="both", expand=True, pady=(0, 8))
+        list_frame.pack(fill="both", expand=True, pady=(0, 2))
         self.keys = tk.Listbox(
             list_frame,
             selectmode="extended",
@@ -137,13 +110,67 @@ class ChartPanel:
         scroll.pack(side="right", fill="y")
         self.keys.bind("<<ListboxSelect>>", lambda _e: self._selection_changed())
 
-        self.canvas = tk.Canvas(win, background="#ffffff", highlightthickness=0)
-        self.canvas.pack(side="left", fill="both", expand=True, padx=(0, 14), pady=12)
+        # right: the settings in a compact strip above the chart
+        main = ttk.Frame(win)
+        main.pack(side="left", fill="both", expand=True)
+        controls = ttk.Frame(main, padding=(6, 12, 14, 4))
+        controls.pack(fill="x")
+        controls.columnconfigure(3, weight=1)
+        ttk.Label(controls, text="Variable", style="Bold.TLabel").grid(row=0, column=0, sticky="w")
+        self.column_var = tk.StringVar(value=columns[0])
+        box = ttk.Combobox(
+            controls, textvariable=self.column_var, values=columns, state="readonly", width=24
+        )
+        box.grid(row=0, column=1, sticky="w", padx=(8, 24), pady=2)
+        box.bind("<<ComboboxSelected>>", lambda _e: guarded(self._reload)())
+        ttk.Label(controls, text="Time axis", style="Bold.TLabel").grid(row=0, column=2, sticky="w")
+        self.x_var = tk.StringVar(value=chart.BY_DATE)
+        self._radios(
+            controls,
+            0,
+            (("By file date", chart.BY_DATE), ("By version", chart.BY_VERSION)),
+            self.x_var,
+        )
+        ttk.Label(controls, text="Curves", style="Bold.TLabel").grid(row=1, column=0, sticky="w")
+        self.mode_var = tk.StringVar(value=chart.PER_KEY)
+        modes = ttk.Frame(controls)
+        modes.grid(row=1, column=1, sticky="w", padx=(8, 24), pady=2)
+        for text, value in (
+            ("One per key", chart.PER_KEY),
+            ("Average", chart.AVERAGE),
+            ("Sum", chart.TOTAL),
+        ):
+            ttk.Radiobutton(
+                modes, text=text, value=value, variable=self.mode_var, command=self._redraw
+            ).pack(side="left", padx=(0, 10))
+        ttk.Label(controls, text="Rows", style="Bold.TLabel").grid(row=1, column=2, sticky="w")
+        self.bar = FilterBar(
+            controls, lambda: filter_columns, choices, self._refilter, compact=True
+        )
+        self.bar.frame.grid(row=1, column=3, sticky="ew", padx=(8, 0), pady=2)
+
+        self.canvas = tk.Canvas(main, background="#ffffff", highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True, padx=(6, 14), pady=(4, 12))
         self.canvas.bind("<Configure>", lambda _e: self._later())
         self.canvas.bind("<Motion>", self._hover)
         self.canvas.bind("<Leave>", lambda _e: self._describe())
 
         guarded(self._reload)()
+
+    def _radios(
+        self,
+        parent: ttk.Frame,
+        row: int,
+        items: tuple[tuple[str, str], ...],
+        variable: tk.StringVar,
+    ) -> None:
+        """A row of radio buttons in the settings strip (after the "Time axis" label)."""
+        holder = ttk.Frame(parent)
+        holder.grid(row=row, column=3, sticky="w", padx=(8, 0), pady=2)
+        for text, value in items:
+            ttk.Radiobutton(
+                holder, text=text, value=value, variable=variable, command=self._redraw
+            ).pack(side="left", padx=(0, 10))
 
     # --- data --------------------------------------------------------------
 
@@ -239,6 +266,9 @@ class ChartPanel:
         data = self.data
         if data is None:
             return
+        self.key_count.set(
+            f"{len(self._chosen)} chosen  ·  {len(self._shown)} of {len(data.series)} keys shown"
+        )
         width, height = max(canvas.winfo_width(), 320), max(canvas.winfo_height(), 240)
         lines = self._lines()
         scene = chart.build_scene(data, lines, self.x_var.get(), width, height)
