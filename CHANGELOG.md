@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-02
+
 ### Changed
 
 - GUI: new window layout. A menu bar (File, Project, View, Help) and a side bar with
