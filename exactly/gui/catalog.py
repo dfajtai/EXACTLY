@@ -5,8 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from exactly.domain.catalog import CatalogEntry, EntryResult
-from exactly.errors import InputError
+from exactly.errors import ExactlyError, InputError
 from exactly.infrastructure.catalog import CatalogStore, default_catalog_path
+from exactly.infrastructure.definition_io import load_definition
+from exactly.infrastructure.excel import list_sheets
 from exactly.services.batch import compare_entries, update_entries
 from exactly.services.catalog import add_entry, edit_entry, list_entries, remove_entry
 from exactly.services.project import export_definition
@@ -62,6 +64,37 @@ class ProjectIndex:
         if not self.path.is_file():
             return []
         return [(e, state) for e, state in list_entries(self.path) if e.project_path == project]
+
+    def sheet_of(self, entry: CatalogEntry) -> str:
+        """The worksheet a tracked workbook is read from: the definition's, else the first.
+
+        Returns:
+            The sheet name, ``"(all sheets)"`` for a workbook whose sheets are the
+            versions, or an empty text if it cannot be found out.
+        """
+        if entry.mode == "sheets":
+            return "(all sheets)"
+        try:
+            if entry.definition_path:
+                sheet = load_definition(Path(entry.definition_path)).table(entry.table_id).sheet
+                if sheet:
+                    return sheet
+            return list_sheets(Path(entry.source_path))[0]
+        except ExactlyError:
+            return ""
+
+    def untracked_sheets(self, entry: CatalogEntry) -> list[str]:
+        """The worksheets of a tracked workbook that no entry of the project reads yet.
+
+        Raises:
+            InputError: If the workbook cannot be read.
+        """
+        taken = {
+            self.sheet_of(other)
+            for other, _state in self.tracked(entry.project_path)
+            if other.source_path == entry.source_path
+        }
+        return [name for name in list_sheets(Path(entry.source_path)) if name not in taken]
 
     def track(
         self,

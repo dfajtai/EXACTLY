@@ -11,6 +11,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - A workbook whose sheets are the versions is now followed by the catalog (entry mode
   `sheets`): when the file changes, "Update now" and `update` store the sheets that are
   not versions yet (a new month's tab), in date order when the sheet names are dates.
+- Catalog tab: the tracked workbooks show their dataset and sheet, and "Track another
+  sheet..." adds more sheets of an already tracked workbook (each as a table of its own:
+  columns checked, first version stored, workbook followed for it).
 
 ## [0.1.5] - 2026-12-02
 

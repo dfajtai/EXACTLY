@@ -18,6 +18,7 @@ from pathlib import Path
 from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
 from exactly import display_version
+from exactly.domain.catalog import CatalogEntry
 from exactly.domain.definition import TableDef
 from exactly.domain.filters import Filter
 from exactly.domain.models import SnapshotInfo
@@ -35,6 +36,7 @@ from exactly.gui.dialogs import (
     AddRequest,
     AddVersionsDialog,
     DefinitionDialog,
+    SheetChoiceDialog,
 )
 from exactly.gui.editor import DefinitionEditor
 from exactly.gui.help import FILTER_HELP, QUICK_START, show_text
@@ -182,7 +184,11 @@ class App:
         self.search_panel.frame.pack(fill="both", expand=True)
         self.chart_panel: ChartPanel | None = None
         self.catalog = CatalogPanel(
-            self.pages["catalog"].body, ProjectIndex(), self._say, self._show_project
+            self.pages["catalog"].body,
+            ProjectIndex(),
+            self._say,
+            self._show_project,
+            self.track_more_sheets,
         )
         self.log_panel = LogPanel(self.pages["log"].body, self.log_buffer)
         self._build_menu()
@@ -720,6 +726,38 @@ class App:
         if editor is None:
             return
         self._store(project, request, editor)
+
+    def track_more_sheets(self, entry: CatalogEntry) -> None:
+        """Track more sheets of an already tracked workbook, each as a table of its own."""
+        if entry.mode == SHEETS_MODE:
+            raise InputError(
+                "The sheets of this workbook are the versions of one table, so there are no "
+                "other tables in it to add."
+            )
+        workbook = Path(entry.source_path)
+        if not workbook.is_file():
+            raise InputError(f"Workbook '{workbook}' is missing.")
+        free = run_blocking(
+            self.root,
+            "Looking at the sheets",
+            lambda _p: self.catalog.index.untracked_sheets(entry),
+        )
+        if not free:
+            raise InputError("Every sheet of this workbook is tracked already.")
+        base = (entry.dataset or workbook.stem).split(" / ")[0]
+        dialog = SheetChoiceDialog(self.root, workbook.name, free, base)
+        if dialog.result is None:
+            return
+        prefix, sheets = dialog.result
+        request = AddRequest(
+            tuple(plan_versions([workbook], self.settings.label_with_time)),
+            prefix,
+            True,
+            "tables",
+            sheets,
+        )
+        self._add_tables(Path(entry.project_path), request)
+        self.catalog.refresh()
 
     def _add_tables(self, project: Path, request: AddRequest) -> None:
         """Add every ticked sheet as a dataset of its own, one definition each."""

@@ -32,6 +32,7 @@ class CatalogPanel:
         index: ProjectIndex,
         say: Callable[[str], None],
         open_project: Callable[[Path], None],
+        add_sheets: Callable[[CatalogEntry], None] | None = None,
     ) -> None:
         """Build the tab.
 
@@ -40,11 +41,13 @@ class CatalogPanel:
             index: The catalog to show.
             say: Shows a message in the status line (and the log).
             open_project: Called with a project path to show it in the versions tab.
+            add_sheets: Called with a tracked entry to track more sheets of its workbook.
         """
         self.parent = parent
         self.index = index
         self._say = say
         self._open_project = open_project
+        self._add_sheets = add_sheets
         self._projects: list[ProjectSummary] = []
         self._tracked: list[CatalogEntry] = []
 
@@ -135,9 +138,11 @@ class CatalogPanel:
         self.tracked_tree = self._tree(
             box,
             (
-                ("name", "Workbook", 170),
-                ("status", "Status", 90),
-                ("path", "File", 380),
+                ("name", "Workbook", 150),
+                ("dataset", "Dataset", 130),
+                ("sheet", "Sheet", 100),
+                ("status", "Status", 80),
+                ("path", "File", 280),
                 ("last", "Last #", 60),
                 ("checked", "Checked", 130),
                 ("note", "Note", 150),
@@ -151,6 +156,7 @@ class CatalogPanel:
         buttons.pack(fill="x", pady=(6, 0))
         for text, action in (
             ("Track workbook…", self.track),
+            ("Track another sheet…", self.track_sheets),
             ("Check and update", lambda: self.update_all(selected_project=True)),
             ("Make reports…", self.reports),
             ("Enable / disable", self.toggle),
@@ -238,6 +244,8 @@ class CatalogPanel:
                 tags=tags,
                 values=(
                     entry.name,
+                    entry.dataset or "",
+                    self.index.sheet_of(entry),
                     state,
                     entry.source_path,
                     entry.last_snapshot or "",
@@ -317,6 +325,16 @@ class CatalogPanel:
         )
         self.refresh()
         self._say("Already tracked." if entry is None else f"Tracking {entry.name} for {dataset}.")
+
+    def track_sheets(self) -> None:
+        """Track more sheets of the selected workbook, each as a table of its own."""
+        chosen = self._selected_entries()
+        if len(chosen) != 1:
+            raise InputError("Select one tracked workbook first.")
+        if self._add_sheets is None:
+            raise InputError("This is not available here.")
+        self._add_sheets(chosen[0])
+        self.refresh()
 
     def update_all(self, selected_project: bool = False) -> None:
         """Check the tracked workbooks and store a version for each changed one."""

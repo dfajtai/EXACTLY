@@ -140,3 +140,24 @@ def test_dataset_mode_is_file_for_ordinary_datasets(tmp_path: Path) -> None:
         take_snapshot(project, path, ["Id"], dataset="d")
     assert dataset_mode(project, "d") == "file"
     assert dataset_mode(project, "missing") == "file"
+
+
+def test_sheets_of_a_tracked_workbook_and_the_ones_left_to_track(tmp_path: Path) -> None:
+    from exactly.gui.catalog import ProjectIndex
+
+    path = book(
+        tmp_path / "co.xlsx",
+        {"Staff": [["Id", "Pay"], ["1", 1]], "Orders": [["Id", "Pay"], ["9", 5]], "Misc": [["Id"]]},
+    )
+    project = tmp_path / "p.exactly"
+    add_versions(project, table("Staff"), "co / Staff", plan_sheet_versions(path, ["Staff"]))
+    index = ProjectIndex(tmp_path / "c.db")
+    entry = index.track(project, path, "co / Staff")
+    assert entry is not None
+    assert index.sheet_of(entry) == "Staff"
+    assert index.untracked_sheets(entry) == ["Orders", "Misc"]
+
+    add_versions(project, table("Orders"), "co / Orders", plan_sheet_versions(path, ["Orders"]))
+    other = index.track(project, path, "co / Orders")
+    assert other is not None and index.sheet_of(other) == "Orders"
+    assert index.untracked_sheets(entry) == ["Misc"]

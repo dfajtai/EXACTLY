@@ -911,7 +911,10 @@ named. The add dialog has three modes (`AddRequest.mode`):
 The catalog allows one entry per (workbook, dataset) (unique index on `source_path` and
 the dataset; schema version 3 with the entry `mode` column, upgraded from 2 by rebuilding
 the table), so each table
-of a workbook is checked and updated separately.
+of a workbook is checked and updated separately. "Track another sheet..." (Catalog tab)
+adds the sheets that no entry of the project reads yet (`ProjectIndex.untracked_sheets`,
+the sheet of an entry being its definition's, else the workbook's first) through the same
+`tables` flow as the add dialog.
 
 ### 15.6.3 Window layout
 

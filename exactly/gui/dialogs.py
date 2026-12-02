@@ -629,3 +629,75 @@ class AddVersionsDialog:
             tuple(self.versions), dataset, bool(self.review_var.get()), mode, sheets
         )
         self.window.destroy()
+
+
+class SheetChoiceDialog:
+    """Choose sheets of a workbook that become tables of their own."""
+
+    def __init__(self, parent: tk.Misc, workbook: str, sheets: Sequence[str], prefix: str) -> None:
+        """Build and show the dialog; returns when it is closed.
+
+        Args:
+            parent: Window the dialog belongs to.
+            workbook: Workbook name, for the title.
+            sheets: The sheets that can still be chosen.
+            prefix: Suggested dataset name; each dataset is ``<prefix> / <sheet>``.
+        """
+        self.result: tuple[str, tuple[str, ...]] | None = None
+        self._sheets = list(sheets)
+        win = tk.Toplevel(parent)
+        self.window = win
+        win.title("Track another sheet")
+        fit(win, 520, 420)
+        win.minsize(420, 320)
+        body = ttk.Frame(win, padding=14)
+        body.pack(fill="both", expand=True)
+        buttons = ttk.Frame(body)
+        buttons.pack(side="bottom", fill="x", pady=(12, 0))
+        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="right")
+        ttk.Button(
+            buttons, text="Track the sheets", style="Accent.TButton", command=guarded(self._accept)
+        ).pack(side="right", padx=6)
+        ttk.Label(body, text=f"Sheets of {workbook}", style="Bold.TLabel").pack(anchor="w")
+        ttk.Label(
+            body,
+            text="Each chosen sheet becomes a table (dataset) of its own: you check its "
+            "columns, its first version is stored, and the workbook is followed for it.",
+            style="Muted.TLabel",
+            wraplength=480,
+            justify="left",
+        ).pack(anchor="w", pady=(2, 8))
+        row = ttk.Frame(body)
+        row.pack(side="bottom", fill="x", pady=(8, 0))
+        ttk.Label(row, text="Dataset name").pack(side="left")
+        self.prefix_var = tk.StringVar(value=prefix)
+        ttk.Entry(row, textvariable=self.prefix_var, width=26).pack(side="left", padx=8)
+        ttk.Label(row, text="/ sheet", style="Muted.TLabel").pack(side="left")
+        self.listbox = tk.Listbox(
+            body,
+            selectmode="extended",
+            exportselection=False,
+            background="#ffffff",
+            foreground="#111827",
+            selectbackground="#2563eb",
+            selectforeground="#ffffff",
+            activestyle="none",
+            highlightthickness=0,
+        )
+        self.listbox.pack(fill="both", expand=True)
+        for name in self._sheets:
+            self.listbox.insert("end", name)
+        self.listbox.selection_set(0, "end")
+        win.bind("<Escape>", lambda _e: win.destroy())
+        _modal(win, parent)
+
+    def _accept(self) -> None:
+        """Close the dialog with the chosen sheets."""
+        chosen = self.listbox.curselection()  # type: ignore[no-untyped-call]
+        if not chosen:
+            raise InputError("Choose at least one sheet.")
+        prefix = self.prefix_var.get().strip()
+        if not prefix:
+            raise InputError("Give the dataset a name.")
+        self.result = (prefix, tuple(self._sheets[i] for i in chosen))
+        self.window.destroy()
