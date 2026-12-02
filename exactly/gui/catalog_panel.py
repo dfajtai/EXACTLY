@@ -33,6 +33,7 @@ class CatalogPanel:
         say: Callable[[str], None],
         open_project: Callable[[Path], None],
         add_sheets: Callable[[CatalogEntry], None] | None = None,
+        purge: Callable[[CatalogEntry], None] | None = None,
     ) -> None:
         """Build the tab.
 
@@ -42,12 +43,14 @@ class CatalogPanel:
             say: Shows a message in the status line (and the log).
             open_project: Called with a project path to show it in the versions tab.
             add_sheets: Called with a tracked entry to track more sheets of its workbook.
+            purge: Called with a tracked entry to delete its dataset's versions from the project.
         """
         self.parent = parent
         self.index = index
         self._say = say
         self._open_project = open_project
         self._add_sheets = add_sheets
+        self._purge = purge
         self._projects: list[ProjectSummary] = []
         self._tracked: list[CatalogEntry] = []
 
@@ -196,6 +199,7 @@ class CatalogPanel:
                 ("Check and update", lambda: self.update_all(selected_project=True)),
                 ("Enable / disable", self.toggle),
                 ("Stop tracking…", self.untrack),
+                ("Unfollow and delete versions…", self.unfollow_and_delete),
             ),
         )
         for text, action in (
@@ -205,6 +209,7 @@ class CatalogPanel:
             ("Make reports…", self.reports),
             ("Enable / disable", self.toggle),
             ("Stop tracking…", self.untrack),
+            ("Unfollow and delete…", self.unfollow_and_delete),
         ):
             ttk.Button(buttons, text=text, command=guarded(action)).pack(side="left", padx=(0, 6))
         return box
@@ -422,6 +427,16 @@ class CatalogPanel:
             self.index.set_enabled(entry.id, not entry.enabled)
         self.refresh()
         self._say(f"Switched {len(selected)} tracked workbook(s) on or off.")
+
+    def unfollow_and_delete(self) -> None:
+        """Delete the versions of the selected workbook's dataset (asks, backs up first)."""
+        chosen = self._selected_entries()
+        if len(chosen) != 1:
+            raise InputError("Select one tracked workbook first.")
+        if self._purge is None:
+            raise InputError("This is not available here.")
+        self._purge(chosen[0])
+        self.refresh()
 
     def untrack(self) -> None:
         """Stop tracking the selected workbooks."""

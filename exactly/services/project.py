@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from exactly.infrastructure.definition_io import (
 )
 from exactly.infrastructure.lock import ProjectLock
 from exactly.infrastructure.storage import DEFAULT_BACKUPS, SnapshotStore, compact_file
+from exactly.services.backups import backup_now
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,68 @@ def create_project(db_path: Path) -> None:
     with SnapshotStore(db_path, create=True):
         pass
     logger.info("Created project %s", db_path)
+
+
+@dataclass(frozen=True)
+class PurgeResult:
+    """What deleting a dataset removed.
+
+    Attributes:
+        dataset: The dataset that was deleted.
+        versions: How many versions (snapshots) were deleted.
+        rows: How many stored rows those versions held.
+        backup: The backup copy made before deleting (``None`` if none was made).
+    """
+
+    dataset: str
+    versions: int
+    rows: int
+    backup: Path | None
+
+
+def purge_dataset(
+    db_path: Path,
+    dataset: str,
+    backups_keep: int = DEFAULT_BACKUPS,
+    backup_first: bool = True,
+    break_lock: bool = False,
+) -> PurgeResult:
+    """Delete a dataset and all its stored versions from a project.
+
+    The workbooks the versions were read from are never touched: only the project
+    file changes. A backup copy is made first (so the deletion can be undone with the
+    backups), and the file is compacted afterwards to give the space back.
+
+    Args:
+        db_path: An existing project.
+        dataset: Dataset to delete.
+        backups_keep: Backup copies to keep.
+        backup_first: Make a backup copy before deleting.
+        break_lock: Take the project lock even if another session holds it.
+
+    Raises:
+        InputError: If the project or the dataset does not exist.
+        StorageError: If the project cannot be changed.
+        LockedError: If another work session holds the project lock.
+    """
+    if not db_path.is_file():
+        raise InputError(f"Project '{db_path}' does not exist.")
+    with SnapshotStore(db_path) as store:
+        if dataset not in store.dataset_names():
+            raise InputError(f"There is no dataset '{dataset}' in this project.")
+    made = backup_now(db_path, backups_keep, break_lock) if backup_first else None
+    with ProjectLock(db_path, "purge", break_lock), SnapshotStore(db_path, create=True) as store:
+        versions, rows = store.delete_dataset(dataset)
+        store.vacuum()
+    logger.info(
+        "Deleted dataset '%s' from %s: %d versions, %d rows (backup: %s)",
+        dataset,
+        db_path,
+        versions,
+        rows,
+        made,
+    )
+    return PurgeResult(dataset, versions, rows, made)
 
 
 def compact_project(

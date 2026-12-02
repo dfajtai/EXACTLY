@@ -201,6 +201,55 @@ class SnapshotStore:
         return [row[0] for row in rows]
 
     @translated
+    def delete_dataset(self, dataset: str) -> tuple[int, int]:
+        """Delete a dataset with all its versions, atomically.
+
+        Removes the dataset, its snapshots and their rows, its saved definition and the
+        stored definitions nothing uses any more. Other datasets are not touched.
+
+        Returns:
+            How many snapshots and how many stored rows were deleted.
+
+        Raises:
+            InputError: If the dataset does not exist.
+        """
+        row = self._conn.execute("SELECT id FROM dataset WHERE name = ?", (dataset,)).fetchone()
+        if row is None:
+            raise InputError(f"There is no dataset '{dataset}' in this project.")
+        dataset_id = row[0]
+        has_saved = bool(
+            self._conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dataset_definition'"
+            ).fetchone()
+        )
+        with self._conn:  # one transaction: all of it, or nothing
+            versions = self._conn.execute(
+                "SELECT COUNT(*) FROM snapshot WHERE dataset_id = ?", (dataset_id,)
+            ).fetchone()[0]
+            rows = self._conn.execute(
+                "DELETE FROM snapshot_row WHERE snapshot_id IN "
+                "(SELECT id FROM snapshot WHERE dataset_id = ?)",
+                (dataset_id,),
+            ).rowcount
+            self._conn.execute("DELETE FROM snapshot WHERE dataset_id = ?", (dataset_id,))
+            if has_saved:
+                self._conn.execute(
+                    "DELETE FROM dataset_definition WHERE dataset_id = ?", (dataset_id,)
+                )
+            self._conn.execute("DELETE FROM dataset WHERE id = ?", (dataset_id,))
+            used = "SELECT definition_id FROM snapshot WHERE definition_id IS NOT NULL"
+            if has_saved:
+                used += " UNION SELECT definition_id FROM dataset_definition"
+            self._conn.execute(f"DELETE FROM definition WHERE id NOT IN ({used})")
+        return int(versions), int(rows)
+
+    @translated
+    def vacuum(self) -> None:
+        """Give the space of deleted data back (rewrites the file; needs free disk space)."""
+        self._conn.commit()
+        self._conn.execute("VACUUM")
+
+    @translated
     def key_columns(self, dataset: str) -> tuple[str, ...] | None:
         """Return the key columns of a dataset, or ``None`` if it does not exist."""
         row = self._conn.execute(

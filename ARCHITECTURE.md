@@ -941,7 +941,11 @@ search and chart are embedded panels (`changes_page.py`, `search_panel.py`,
 (`statusbar.py`, rules in `lamp.py`) gets its events from `tasks.run_blocking` (a listener for
 start, step and end), from `common.guarded` (errors), from `App._say` and from a poll of the
 log buffer for warnings logged by helper threads; widgets are only touched on the window's
-thread. Project sections are greyed out through `Sidebar.set_enabled`, but stay clickable so a
+thread. Deleting a dataset (`services.project.purge_dataset`, `SnapshotStore.delete_dataset`) removes its
+snapshots, rows, saved definition and unused stored definitions in one transaction, after a
+backup copy (`backup_now`) and under the project lock, then VACUUMs; the GUI asks for the name
+to be typed, ends the following of the dataset's workbooks and never touches the workbooks.
+Project sections are greyed out through `Sidebar.set_enabled`, but stay clickable so a
 message can say why. Built-in
 tkinter widgets only. Note: the option `*Font` set in `apply_style` overrides the
 font of ttk styles, so headings that must be larger get an explicit `font=`.

@@ -27,6 +27,8 @@ Also: Catalog (the home page) lists your projects and the workbooks they follow;
 
 The lamp at the bottom left: green = ready, yellow = working, or something to look at (a warning, a definition not saved), red = the last action failed. Next to it the current step; a bar shows how far a long task is.
 
+"Unfollow and delete…" (Versions page, Project menu, Catalog) removes a dataset's versions from the project for good, after you type its name; a backup copy is made first and your workbooks are never touched. "Stop tracking" only ends the following and keeps the versions.
+
 Versions, Changes, Search and Chart are greyed out until a project is open (open or create one in the Catalog).
 
 The project is one file (.exactly). Nothing is changed in your workbooks.

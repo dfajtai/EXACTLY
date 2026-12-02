@@ -115,7 +115,8 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   the window, to try big tables.
 - `exactly gui` opens the window (screenshots in `docs/screenshots`). A side bar switches
   between *Catalog* (the home page: your projects), *Versions*, *Changes*, *Search*, *Chart* and
-  *Log*; Versions, Changes, Search and Chart stay greyed out until a project is open, and the lamp at
+  *Log*; "Unfollow and delete" removes a dataset's versions from the project (after typing its name, with a backup first; the workbook files are never touched), whereas "Stop tracking" only ends the following;
+  Versions, Changes, Search and Chart stay greyed out until a project is open, and the lamp at
   the bottom left shows whether all is well (green), something is going on or needs a look (yellow),
   or the last action failed (red), with the current step and a progress bar; the menu bar has
   the rest (File, Project, View, Help > Quick start). "Add versions..." takes any number

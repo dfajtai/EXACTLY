@@ -22,6 +22,15 @@ versioning follows [Semantic Versioning](https://semver.org/).
   not); a new name drops a trailing date (`hr_2024-01.xlsx` becomes `hr`). Before, the
   last existing dataset was the default, which could mix two different tables.
 
+### Added
+
+- Unfollow and delete: "Unfollow and delete..." (Versions page, Project menu, and in the
+  Catalog for a tracked workbook) deletes a dataset and all its versions from the project
+  file, and ends the following of its workbook(s). The source workbooks are never touched.
+  Safeguards: the dataset's name has to be typed, a backup copy of the project is made first
+  (Backups can restore it), the deletion is one transaction, and the file is compacted
+  afterwards. "Stop tracking" still only ends the following and keeps the versions.
+
 ### Changed
 
 - Status bar: a lamp (green = ready, yellow = working or something to look at such as a

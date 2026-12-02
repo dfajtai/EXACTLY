@@ -71,10 +71,16 @@ from exactly.gui.workflow import (
 from exactly.infrastructure.catalog import default_catalog_path
 from exactly.infrastructure.reporting import format_text
 from exactly.infrastructure.settings import load_settings, save_settings, settings_path
-from exactly.services.project import create_project, rename_snapshot, save_table_definition
+from exactly.services.project import (
+    create_project,
+    rename_snapshot,
+    save_table_definition,
+)
+from exactly.services.project import purge_dataset as delete_dataset_versions
 from exactly.services.search import ColumnValues, SearchResult, column_values, search_snapshot
 from exactly.services.series import collect_series, numeric_columns
 from exactly.services.sheets import FILE_MODE, SHEETS_MODE
+from exactly.services.snapshot import snapshot_log
 
 logger = logging.getLogger(__name__)
 
@@ -202,6 +208,7 @@ class App:
             self._say,
             self._show_project,
             self.track_more_sheets,
+            self.unfollow_entry_and_delete,
         )
         self.log_panel = LogPanel(self.pages["log"].body, self.log_buffer)
         self._build_menu()
@@ -407,6 +414,9 @@ class App:
         ttk.Button(buttons, text="Rename…", command=guarded(self.rename)).pack(side="left", padx=6)
         ttk.Button(buttons, text="Backups…", command=guarded(self.open_backups)).pack(side="left")
         ttk.Button(
+            buttons, text="Unfollow and delete…", command=guarded(self.unfollow_and_delete)
+        ).pack(side="left", padx=6)
+        ttk.Button(
             buttons, text="Export definition…", command=guarded(self.export_definition)
         ).pack(side="left", padx=6)
         ttk.Label(
@@ -445,6 +455,9 @@ class App:
         project.add_command(label="Set current workbook…", command=guarded(self.set_current))
         project.add_command(
             label="Stop tracking current workbook…", command=guarded(self.stop_tracking)
+        )
+        project.add_command(
+            label="Unfollow and delete dataset…", command=guarded(self.unfollow_and_delete)
         )
         project.add_command(
             label="Update from current workbook", command=guarded(self.update_current)
@@ -1280,6 +1293,71 @@ class App:
         self.project.open_project(project)
         self._refresh_list()
         self._say(f"'{source.name}' is now the current workbook of '{dataset}'.")
+
+    def unfollow_and_delete(self, project: Path | None = None, dataset: str | None = None) -> None:
+        """Stop following a dataset and delete all its versions from the project.
+
+        Asks for the dataset's name to be typed, makes a backup copy first and never touches
+        the workbook files the versions were read from.
+
+        Args:
+            project: The project; the open one if not given.
+            dataset: The dataset; the selected one if not given.
+        """
+        project = project or self.project.path
+        dataset = dataset or self._current_dataset()
+        if project is None or dataset is None:
+            raise InputError("Open a project and select a version of the dataset first.")
+        log = snapshot_log(project, dataset)[0]
+        versions = len(log.snapshots)
+        rows = sum(info.row_count for info in log.snapshots)
+        question = (
+            f"Delete the dataset '{dataset}' from {project.name}?\n\n"
+            f"This permanently removes its {versions} version(s) ({rows} stored rows) from the\n"
+            "project and stops following its workbook(s).\n"
+            "The workbook files themselves are NOT touched.\n\n"
+            "A backup copy of the project is made first\n"
+            "(Project > Backups… can bring the data back).\n\n"
+            "Type the dataset name to confirm:"
+        )
+        typed = simpledialog.askstring(TITLE, question)
+        if typed is None:
+            return
+        if typed.strip() != dataset:
+            self._say("The name did not match: nothing was deleted.", WARN)
+            return
+        result = run_blocking(
+            self.root,
+            "Deleting the versions",
+            lambda _p: delete_dataset_versions(project, dataset, self.settings.backups_keep),
+        )
+        followed = [
+            entry
+            for entry, _state in self.catalog.index.tracked(str(project.resolve()))
+            if entry.dataset == dataset
+        ]
+        for entry in followed:
+            self.catalog.index.untrack(entry.id)
+        if self.project.path is not None and self.project.path.resolve() == project.resolve():
+            self._pending.pop(self._key(dataset), None)
+            self._update_saved()
+            self.project.open_project(project)
+            self._refresh_list()
+        self.catalog.refresh()
+        self._say(
+            f"Deleted '{dataset}': {result.versions} versions removed from {project.name}, "
+            "the workbook files are untouched. "
+            + ("A backup copy was made (Project > Backups…)." if result.backup else "")
+        )
+
+    def unfollow_entry_and_delete(self, entry: CatalogEntry) -> None:
+        """Delete the versions of the dataset a tracked workbook feeds (from the catalog)."""
+        if entry.dataset is None:
+            raise InputError(
+                "No version of this workbook is stored yet, so there is nothing to delete. "
+                "Use Stop tracking."
+            )
+        self.unfollow_and_delete(Path(entry.project_path), entry.dataset)
 
     def stop_tracking(self) -> None:
         """Stop following the current workbook of the selected dataset (after asking).
