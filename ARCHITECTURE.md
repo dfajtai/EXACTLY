@@ -443,9 +443,17 @@ behaviour of `--onefile`) are resolved. The details were not recorded here, so
 for a release note one sentence is enough: built with Nuitka (version to be
 copied from the build log) and Python 3.8, tested on Windows 7 SP1.
 
-Still true: `exactly gui` opens a console window next to the GUI; a windowless
-GUI build would need a second executable. `scripts\windows\run-gui.bat` starts
-the same window from source without a build. The fallback for antivirus
+The window program has no console: `build.bat` makes a second executable,
+`exactly-gui.exe`, from the root script `exactly_gui.py` with
+`--windows-console-mode=disable`; `exactly.exe` stays a console program because a
+program without a console loses output and exit codes (smoke tests, Task Scheduler).
+`exactly/gui_entry.py` is the entry of the windowless program (also
+`pythonw -m exactly.gui_entry`): it replaces the missing standard streams with a
+small capture, runs the normal `gui` command, and shows the captured text in a message
+box only when it matters (a failure, or `--help` / `--version`), so a problem is never
+silent. The import of the command line is late, so an import problem is shown too.
+`run-gui.bat`, `gui.bat`, the shortcut and `run-gui.vbs` start it without a console.
+Batch files and `.vbs` are kept with CRLF (`.gitattributes`). The fallback for antivirus
 trouble with `--onefile` is `--standalone` (`dev-build.bat` builds that).
 
 Steps: run `install.bat`, `build.bat`, then `smoke_test.bat` on the build
@@ -879,8 +887,7 @@ current design is built around the project.
 - **Not done:** a lock held for the whole GUI session (writes take the normal
   short lock), confirmation for `exclude`, editing several tables of one
   definition, drag and drop, showing the history of one row or the stored file
-  properties, compacting from the window, a windowless
-  executable, a translated interface (English only). The window has been
+  properties, compacting from the window, a translated interface (English only). The window has been
   tried under Python 3.10 / Tk 8.6 on Linux and, by the user, on Windows 7 with
   Python 3.8 (works well; the one start-up crash found there was fixed and is
   now covered by an import test). The Python 3.8 test environment on Linux has

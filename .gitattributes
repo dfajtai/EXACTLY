@@ -1,0 +1,4 @@
+# Windows scripts must have CRLF line endings, or cmd.exe can trip over labels.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.vbs text eol=crlf

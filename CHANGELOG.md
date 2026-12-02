@@ -8,6 +8,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The window no longer opens a console window. `build.bat` (and `dev-build.bat`) now
+  build a second program, `exactly-gui.exe`, with `--windows-console-mode=disable`;
+  `exactly.exe` keeps its console for scripts. The shortcut, `gui.bat` and `run-gui.bat`
+  start the window without a console (`pythonw`), and `scripts\windows\run-gui.vbs`
+  starts it from source with no window but the program's own. Errors, `--help` and
+  `--version` of the window program are shown in a message box (`exactly/gui_entry.py`).
+- Windows scripts are kept with CRLF line endings (`.gitattributes`).
+
 - "Add versions" now asks clearly which table the files belong to: *more versions of
   the existing dataset* or *a new dataset*. The suggestion comes from the file names
   (`hr_2024-03` goes to the dataset whose newest file is `hr_2024-02`; `orders_...` does

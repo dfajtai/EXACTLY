@@ -101,11 +101,15 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   for each (`--dry-run` shows what would happen). Suitable for the Windows Task
   Scheduler; exit code 6 means some entries failed. The catalog file is set with
   `--catalog` or `EXACTLY_CATALOG`.
-- On Windows without a build: `scripts\windows\run.bat ARGS` runs any command and
-  `scripts\windows\run-gui.bat` starts the GUI from source (after `install.bat`).
-- `scripts\windows\gui.bat` starts the GUI (from `dist\exactly.exe`,
-  else from source); `build.bat` also creates `EXACTLY GUI.lnk` in the project
-  folder, which you can copy to the desktop (`shortcut.bat` makes it again).
+- The window opens **without a console window**. The build makes two programs:
+  `exactly.exe` (command line, for scripts and the Task Scheduler) and `exactly-gui.exe`
+  (the window). `build.bat` also creates `EXACTLY GUI.lnk` in the project folder, which
+  points to `exactly-gui.exe`; copy it to the desktop (`shortcut.bat` makes it again).
+  `scripts\windows\gui.bat` starts the window from the build, else from source.
+  Without a build: double-click `scripts\windows\run-gui.vbs` (nothing but the window
+  appears), or run `run-gui.bat`; `scripts\windows\run.bat ARGS` runs any command line
+  command. Problems are shown in a message box; for the details run
+  `run.bat gui -vv`, or `exactly.exe gui -vv` in a console.
 - `scripts\windows\try-big.bat [ROWS]` writes two large sample workbooks and opens
   the window, to try big tables.
 - `exactly gui` opens the window (screenshots in `docs/screenshots`). A side bar switches
@@ -141,14 +145,19 @@ mypy
 
 ```text
 python -m nuitka --onefile --assume-yes-for-downloads --output-dir=dist exactly
+python -m nuitka --onefile --assume-yes-for-downloads --windows-console-mode=disable ^
+    --output-filename=exactly-gui.exe --output-dir=dist exactly_gui.py
 ```
 
-`scripts\windows\build.bat` does this (with the GUI plugin and version
-information). If the sources are on a network drive, run `scripts\windows\local-copy.bat`
+`scripts\windows\build.bat` builds both (`build.bat cli` or `build.bat gui` only one;
+with the GUI plugin, icon and version information). The window program is a second
+build because a program without a console cannot be used from a command line: its
+output and exit code would be lost. If the sources are on a network drive, run `scripts\windows\local-copy.bat`
 first (copies to `C:\EXACTLY`) and build there; builds on network drives are
 very slow.
 `scripts\windows\dev-build.bat` is a faster build for development (a folder
-instead of one exe, `dist-dev\exactly.dist\exactly.exe`; not for releases).
+instead of one exe, `dist-dev\exactly.dist\exactly.exe` and
+`dist-dev\exactly_gui.dist\exactly-gui.exe`; not for releases).
 Check the result with `scripts\windows\smoke_test.bat` (finds `dist\exactly.exe` or the dev build), also on
 the target machine. See [ARCHITECTURE.md](ARCHITECTURE.md#packaging) for
 details and for what is still unverified on Windows 7.
