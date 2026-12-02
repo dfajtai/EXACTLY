@@ -61,6 +61,7 @@ class ChangeModel:
         removed_columns: Columns that exist only in the old version.
         ignored_columns: Columns left out of the comparison on purpose.
         excluded: Rows left out because of an empty or duplicate key.
+        where: Description of the row filter that was applied, if any.
     """
 
     key_columns: tuple[str, ...]
@@ -74,6 +75,7 @@ class ChangeModel:
     removed_columns: tuple[str, ...]
     ignored_columns: tuple[str, ...]
     excluded: int
+    where: str | None = None
 
     @property
     def has_differences(self) -> bool:
@@ -127,6 +129,7 @@ def build_model(result: DiffResult) -> ChangeModel:
         removed_columns=result.removed_columns,
         ignored_columns=result.ignored_columns,
         excluded=len(result.key_problems),
+        where=result.where,
     )
 
 

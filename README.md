@@ -107,7 +107,9 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   latest changes. "Settings..." sets the catalog location, backups and more
   (`settings.json` in `%APPDATA%\EXACTLY`). *Chart...* draws a numeric column over the
   versions, one curve per key (SVG and CSV export). *Backups...* lists, makes and
-  restores backup copies of the project. Needs tkinter, part of the normal Windows Python installer.
+  restores backup copies of the project. *Search...* finds the rows of a version that match a
+  filter; the same filter (conditions joined by AND / OR, NOT, lists, ranges) narrows the
+  changes and the chart. Needs tkinter, part of the normal Windows Python installer.
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
   full log. Run `exactly COMMAND --help` for all options.
 

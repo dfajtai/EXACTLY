@@ -7,11 +7,13 @@ person) the value of a chosen numeric column in each stored version.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from exactly.domain.models import CellValue
+from exactly.domain.filters import Filter
+from exactly.domain.models import CellValue, SnapshotInfo
 from exactly.errors import InputError
 from exactly.infrastructure.storage import SnapshotStore
 
@@ -98,8 +100,13 @@ def numeric_columns(db_path: Path, dataset: str | None = None) -> list[str]:
     return found
 
 
-def collect_series(db_path: Path, dataset: str | None, column: str) -> SeriesData:
+def collect_series(
+    db_path: Path, dataset: str | None, column: str, where: Filter | None = None
+) -> SeriesData:
     """Read one column over all versions of a dataset.
+
+    With a filter only the keys that match it in at least one version are
+    kept (their values in every version are still shown).
 
     Raises:
         InputError: If the dataset or column does not exist, or there are no
@@ -115,11 +122,16 @@ def collect_series(db_path: Path, dataset: str | None, column: str) -> SeriesDat
         versions = tuple(
             VersionPoint(i.seq, i.label, _when(i.source.modified_at, i.taken_at)) for i in infos
         )
-        per_version = [store.column_by_key(name, i.seq, column) for i in infos]
+        if where is not None and not where.is_empty:
+            per_version, matching = _filtered_columns(store, name, infos, keys, column, where)
+        else:
+            per_version = [store.column_by_key(name, i.seq, column) for i in infos]
+            matching = None
     order: dict[tuple[CellValue, ...], None] = {}
     for values in per_version:
         for key in values:
-            order.setdefault(key, None)
+            if matching is None or key in matching:
+                order.setdefault(key, None)
     series = tuple(
         KeySeries(
             _key_text(key),
@@ -129,6 +141,34 @@ def collect_series(db_path: Path, dataset: str | None, column: str) -> SeriesDat
     )
     logger.debug("Collected %d series of '%s' over %d versions", len(series), column, len(infos))
     return SeriesData(name, column, tuple(keys), versions, series)
+
+
+def _filtered_columns(
+    store: SnapshotStore,
+    name: str,
+    infos: list[SnapshotInfo],
+    keys: Sequence[str],
+    column: str,
+    where: Filter,
+) -> tuple[list[dict[tuple[CellValue, ...], CellValue]], set[tuple[CellValue, ...]]]:
+    """Read the column of every version and the keys that match the filter somewhere."""
+    per_version: list[dict[tuple[CellValue, ...], CellValue]] = []
+    matching: set[tuple[CellValue, ...]] = set()
+    for info in infos:
+        table = store.load_table(name, info.seq)
+        test = where.compile(table.columns, lenient=True)
+        key_at = [table.columns.index(k) for k in keys if k in table.columns]
+        value_at = table.columns.index(column)
+        values: dict[tuple[CellValue, ...], CellValue] = {}
+        for row in table.rows:
+            key = tuple(row[i] for i in key_at)
+            if not key or any(part is None or part == "" for part in key):
+                continue
+            values[key] = row[value_at]
+            if test(row):
+                matching.add(key)
+        per_version.append(values)
+    return per_version, matching
 
 
 def _number(value: CellValue) -> float | None:

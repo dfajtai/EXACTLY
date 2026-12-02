@@ -88,6 +88,7 @@ class DiffResult:
         key_problems: Rows excluded from the comparison, see ``KeyProblem``.
         unchanged_rows: Number of matched rows with identical values.
         ignored_columns: Columns left out of the comparison on purpose.
+        where: Description of the row filter that was applied, if any.
     """
 
     key_columns: tuple[str, ...]
@@ -97,6 +98,7 @@ class DiffResult:
     key_problems: tuple[KeyProblem, ...]
     unchanged_rows: int
     ignored_columns: tuple[str, ...] = ()
+    where: str | None = None
 
     @property
     def has_differences(self) -> bool:

@@ -11,17 +11,18 @@ import shutil
 import tempfile
 import tkinter as tk
 import webbrowser
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
 from exactly import display_version
 from exactly.domain.definition import TableDef
+from exactly.domain.filters import Filter
 from exactly.errors import ExactlyError, InputError
 from exactly.gui.backup_dialog import BackupsDialog
 from exactly.gui.catalog import ProjectIndex
 from exactly.gui.catalog_panel import CatalogPanel
-from exactly.gui.changes import build_model
+from exactly.gui.changes import ChangeModel, build_model
 from exactly.gui.changes_dialog import ChangesDialog
 from exactly.gui.chart_dialog import ChartDialog
 from exactly.gui.common import STRIPE, TITLE, apply_style, guarded, local_text
@@ -36,6 +37,7 @@ from exactly.gui.editor import DefinitionEditor
 from exactly.gui.log_panel import LogPanel
 from exactly.gui.logbuffer import LogBuffer
 from exactly.gui.project import ProjectView
+from exactly.gui.search_dialog import SearchDialog
 from exactly.gui.settings_dialog import SettingsDialog
 from exactly.gui.tasks import Progress, run_blocking
 from exactly.gui.workflow import AddResult, Status, Version, add_versions, plan_versions, summarize
@@ -43,6 +45,7 @@ from exactly.infrastructure.catalog import default_catalog_path
 from exactly.infrastructure.reporting import format_text
 from exactly.infrastructure.settings import load_settings, save_settings
 from exactly.services.project import rename_snapshot, save_table_definition
+from exactly.services.search import ColumnValues, column_values, search_snapshot
 from exactly.services.series import collect_series, numeric_columns
 
 logger = logging.getLogger(__name__)
@@ -241,10 +244,11 @@ class App:
             command=guarded(self.show_changes),
         ).pack(side="left")
         ttk.Button(buttons, text="Rename…", command=guarded(self.rename)).pack(side="left", padx=6)
-        ttk.Button(buttons, text="Chart…", command=guarded(self.open_chart)).pack(side="left")
-        ttk.Button(buttons, text="Backups…", command=guarded(self.open_backups)).pack(
+        ttk.Button(buttons, text="Search…", command=guarded(self.open_search)).pack(side="left")
+        ttk.Button(buttons, text="Chart…", command=guarded(self.open_chart)).pack(
             side="left", padx=6
         )
+        ttk.Button(buttons, text="Backups…", command=guarded(self.open_backups)).pack(side="left")
         ttk.Button(
             buttons, text="Export definition…", command=guarded(self.export_definition)
         ).pack(side="left", padx=6)
@@ -543,28 +547,87 @@ class App:
     def show_changes(self) -> None:
         """Open a window with what changed in the selected version (or between two)."""
         dataset, first, second = self._pair()
-        if first is None:
+        project = self.project.path
+        if first is None or project is None:
             raise InputError("The first version has nothing to compare with.")
-        name, result = run_blocking(
-            self.root,
-            "Comparing versions",
-            lambda _progress: self.project.diff(dataset, first, second),
-        )
-        model = run_blocking(self.root, "Preparing the view", lambda _p: build_model(result))
         heading = (
             f"Version {second} of {dataset}"
             if first == second - 1
             else f"Version {first} → {second} of {dataset}"
         )
 
-        def text_report() -> str:
+        def load(where: Filter | None) -> tuple[ChangeModel, Callable[[], str]]:
+            name, result = run_blocking(
+                self.root,
+                "Comparing versions",
+                lambda _progress: self.project.diff(dataset, first, second, where),
+            )
+            model = run_blocking(self.root, "Preparing the view", lambda _p: build_model(result))
+
+            def text_report() -> str:
+                return run_blocking(
+                    self.root,
+                    "Preparing the text report",
+                    lambda _p: format_text(result, f"{name} #{first}", f"{name} #{second}"),
+                )
+
+            return model, text_report
+
+        ChangesDialog(
+            self.root,
+            heading,
+            load,
+            lambda where: self.show_report(where),
+            lambda where: self.save_report(where),
+            self._columns_of(dataset, (first, second)),
+            self._choices_for(project, dataset, [first, second]),
+        )
+
+    def _columns_of(self, dataset: str, seqs: Sequence[int]) -> list[str]:
+        """The column names of some versions of a dataset (all of them, in order)."""
+        names: dict[str, None] = {}
+        for info in self.project.snapshots():
+            if info.dataset == dataset and info.seq in seqs:
+                names.update(dict.fromkeys(info.columns))
+        return list(names)
+
+    def _choices_for(
+        self, project: Path, dataset: str, seqs: Sequence[int]
+    ) -> Callable[[str], ColumnValues]:
+        """A function that lists the values of a column for the filter pick lists."""
+
+        def choices(column: str) -> ColumnValues:
             return run_blocking(
                 self.root,
-                "Preparing the text report",
-                lambda _p: format_text(result, f"{name} #{first}", f"{name} #{second}"),
+                f"Reading the values of {column}",
+                lambda _p: column_values(project, dataset, seqs, column),
             )
 
-        ChangesDialog(self.root, heading, model, text_report, self.show_report, self.save_report)
+        return choices
+
+    def open_search(self) -> None:
+        """Open the window that finds rows of a version with a filter."""
+        project = self.project.path
+        selected = self._selection()
+        dataset = self._current_dataset()
+        if project is None or dataset is None:
+            raise InputError("Open a project and select a version of the dataset first.")
+        infos = [i for i in self.project.snapshots() if i.dataset == dataset]
+        if not infos:
+            raise InputError(f"'{dataset}' has no versions.")
+        start = selected[0][1] if selected else infos[-1].seq
+        SearchDialog(
+            self.root,
+            dataset,
+            infos,
+            start,
+            lambda seq, where: run_blocking(
+                self.root,
+                "Searching",
+                lambda _p: search_snapshot(project, dataset, seq, where),
+            ),
+            lambda seq: self._choices_for(project, dataset, [seq]),
+        )
 
     def open_backups(self) -> None:
         """Open the window with the backup copies of the project."""
@@ -593,8 +656,14 @@ class App:
         )
         if not columns:
             raise InputError(f"'{dataset}' has no numeric column to chart.")
+        seqs = [i.seq for i in self.project.snapshots() if i.dataset == dataset]
         ChartDialog(
-            self.root, dataset, columns, lambda column: collect_series(project, dataset, column)
+            self.root,
+            dataset,
+            columns,
+            lambda column, where: collect_series(project, dataset, column, where),
+            self._columns_of(dataset, seqs[-1:]),
+            self._choices_for(project, dataset, seqs[-1:]),
         )
 
     def rename(self) -> None:
@@ -715,29 +784,29 @@ class App:
         self.catalog.refresh()
         self._say(f"{entry.name}: {results[0].status} ({results[0].message})")
 
-    def _report(self) -> str:
-        """HTML report for the selection."""
+    def _report(self, where: Filter | None = None) -> str:
+        """HTML report for the selection (only the rows of a filter, if given)."""
         dataset, first, second = self._pair()
         if first is None:
             raise InputError("The first version has nothing to compare with.")
         return run_blocking(
             self.root,
             "Preparing the report",
-            lambda _progress: self.project.report_html(dataset, first, second),
+            lambda _progress: self.project.report_html(dataset, first, second, where),
         )
 
-    def show_report(self) -> None:
+    def show_report(self, where: Filter | None = None) -> None:
         """Open the HTML report for the selection in the browser."""
-        report = self._report()
+        report = self._report(where)
         with tempfile.NamedTemporaryFile(
             "w", suffix=".html", prefix="exactly-", delete=False, encoding="utf-8"
         ) as handle:
             handle.write(report)
         webbrowser.open(Path(handle.name).as_uri())
 
-    def save_report(self) -> None:
+    def save_report(self, where: Filter | None = None) -> None:
         """Save the HTML report for the selection as a file."""
-        report = self._report()
+        report = self._report(where)
         chosen = filedialog.asksaveasfilename(
             title="Save report", defaultextension=".html", filetypes=[("HTML", "*.html")]
         )

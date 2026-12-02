@@ -140,6 +140,8 @@ class ChangesPanel:
         )
         self.count_labels["unchanged"].configure(text=f"{model.unchanged} unchanged")
         notes = []
+        if model.where:
+            notes.append("Filter: " + model.where)
         if model.added_columns:
             notes.append("New columns: " + ", ".join(model.added_columns))
         if model.removed_columns:

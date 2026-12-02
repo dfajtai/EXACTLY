@@ -434,6 +434,30 @@ class SnapshotStore:
         return [decode(row[0]) for row in rows]
 
     @translated
+    def column_counts(self, dataset: str, seq: int, column: str) -> dict[CellValue, int]:
+        """Return how often each value occurs in one column of a snapshot.
+
+        Raises:
+            InputError: If the snapshot or column does not exist.
+        """
+        info = self.get_snapshot(dataset, seq)
+        if column not in info.columns:
+            raise InputError(f"Snapshot #{seq} of '{dataset}' has no column '{column}'.")
+        position = info.columns.index(column)
+        cursor = self._conn.execute(
+            "SELECT r.cells FROM snapshot_row r "
+            "JOIN snapshot s ON s.id = r.snapshot_id "
+            "JOIN dataset d ON d.id = s.dataset_id "
+            "WHERE d.name = ? AND s.seq = ?",
+            (dataset, seq),
+        )
+        counts: dict[CellValue, int] = {}
+        for (cells,) in cursor:
+            value = decode(cells)[position]
+            counts[value] = counts.get(value, 0) + 1
+        return counts
+
+    @translated
     def definition_json(self, dataset: str, seq: int) -> str | None:
         """Return the definition a snapshot was taken with, as JSON text.
 

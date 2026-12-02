@@ -886,6 +886,31 @@ current design is built around the project.
   now covered by an import test). The Python 3.8 test environment on Linux has
   no tkinter, so widgets are not covered by automated tests, only the logic.
 
+### 15.6.2 Row filters
+
+`domain/filters.py` (pure) holds a `Filter`: conditions (`column`, `op`, values,
+`negate`) joined by `AND` / `OR` without brackets, plus a `negate` for the whole
+filter. `AND` binds tighter than `OR`, so the filter is an OR of AND-groups; this
+gives several levels without a query language, and the GUI builds it row by row.
+
+- Operators: equals, `>`, `>=`, `<`, `<=`, in list, in range (inclusive, either limit
+  may be open), contains, is empty. "Not equal" and "not in" are the NOT box.
+- Text ignores case; a cell number is compared with the typed number (decimal comma
+  accepted); a typed number never matches non-numeric text; an empty cell matches only
+  "is empty" (or a negated condition).
+- `Filter.compile(columns, lenient)` resolves column names once (exact, else
+  case-insensitive) and returns a row test. `lenient` treats a missing column as
+  empty, for two versions with different columns.
+- Diff: a row is shown if the new row matches, or the old row matches (so a row that
+  left the filter is still reported). Rows outside the filter are not counted as
+  unchanged. Ignored columns can still be used by a filter (`diff_tables(ignore=...)`).
+- Chart: a key is drawn if it matches in at least one version. Search: rows of one
+  version (`services/search.py`), which also lists the values of a column for the
+  pick list (`ColumnValues`, most frequent first, at most 2000).
+- GUI: `filter_dialog.py` (rows, pick list), `filter_bar.py` (summary line with
+  Filter... / Clear), used by the changes window, the chart and `search_dialog.py`.
+  Not yet: saving filters, a command line option (`--where`), brackets.
+
 ### 15.7 Decisions and open points
 
 - JSON over XML for the definition: standard library, simpler, no schema

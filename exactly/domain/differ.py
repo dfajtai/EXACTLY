@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
+from exactly.domain.filters import Filter
 from exactly.domain.models import (
     CellValue,
     Change,
@@ -33,6 +34,8 @@ def diff_tables(
     key_columns: Sequence[str],
     rel_tol: float = DEFAULT_REL_TOL,
     abs_tol: float = DEFAULT_ABS_TOL,
+    where: Filter | None = None,
+    ignore: Collection[str] = (),
 ) -> DiffResult:
     """Compare two tables and describe what changed.
 
@@ -50,6 +53,12 @@ def diff_tables(
         key_columns: Column names that together identify a row.
         rel_tol: Relative tolerance for comparing numbers.
         abs_tol: Absolute tolerance for comparing numbers close to zero.
+        where: Only report rows that match this filter. An added row is judged
+            by its new values, a removed row by its old values and a modified
+            row by either version, so a row that moved out of the filter is
+            still shown. Rows that do not match are not counted as unchanged.
+        ignore: Columns left out of the comparison (they may still be used
+            by the filter).
 
     Returns:
         The differences. Changes are ordered by the row order of ``new``
@@ -57,10 +66,20 @@ def diff_tables(
         ``old``. Modified cells follow the column order of ``new``.
 
     Raises:
-        InputError: If no key column is given, a key column is repeated, or a
-            key column is missing from either table.
+        InputError: If no key column is given, a key column is repeated, a
+            key column is missing from either table, or the filter refers to
+            a column that neither table has.
     """
     keys = check_key_columns(key_columns)
+    active = where if where is not None and not where.is_empty else None
+    old_test = new_test = None
+    if active is not None:
+        missing = active.unknown_columns(old.columns + new.columns)
+        if missing:
+            listed = ", ".join(f"'{c}'" for c in missing)
+            raise InputError(f"Filter column not found in either file: {listed}.")
+        old_test = active.compile(old.columns, lenient=True)
+        new_test = active.compile(new.columns, lenient=True)
     old_index, old_problems = index_rows(old, keys, "old")
     new_index, new_problems = index_rows(new, keys, "new")
 
@@ -71,12 +90,17 @@ def diff_tables(
 
     old_pos = {name: i for i, name in enumerate(old.columns)}
     new_pos = {name: i for i, name in enumerate(new.columns)}
-    shared = tuple(name for name in new.columns if name in old_pos)
+    skipped = set(ignore)
+    shared = tuple(n for n in new.columns if n in old_pos and n not in skipped)
 
     changes: list[Change] = []
     unchanged = 0
     for key, new_row in new_index.items():
         old_row = old_index.get(key)
+        if new_test is not None and old_test is not None:
+            shown = new_test(new_row) or (old_row is not None and old_test(old_row))
+            if not shown:
+                continue
         if old_row is None:
             changes.append(
                 Change(ChangeKind.ADDED, key, row=_pairs(new.columns, new_row)),
@@ -100,6 +124,8 @@ def diff_tables(
 
     for key, old_row in old_index.items():
         if key not in new_index:
+            if old_test is not None and not old_test(old_row):
+                continue
             changes.append(
                 Change(ChangeKind.REMOVED, key, row=_pairs(old.columns, old_row)),
             )
@@ -107,10 +133,11 @@ def diff_tables(
     return DiffResult(
         key_columns=keys,
         changes=tuple(changes),
-        added_columns=tuple(name for name in new.columns if name not in old_pos),
-        removed_columns=tuple(name for name in old.columns if name not in new_pos),
+        added_columns=tuple(n for n in new.columns if n not in old_pos and n not in skipped),
+        removed_columns=tuple(n for n in old.columns if n not in new_pos and n not in skipped),
         key_problems=tuple(old_problems + new_problems),
         unchanged_rows=unchanged,
+        where=active.describe() if active is not None else None,
     )
 
 

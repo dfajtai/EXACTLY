@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from exactly.domain.definition import TableDef
+from exactly.domain.filters import Filter
 from exactly.domain.models import DatasetLog, DiffResult, SnapshotInfo
 from exactly.errors import InputError
 from exactly.infrastructure.reporting import format_html
@@ -44,8 +45,10 @@ class ProjectView:
         """The definition the latest snapshot of a dataset was taken with."""
         return stored_table_definition(self._require(), dataset)
 
-    def diff(self, dataset: str, first: int, second: int) -> tuple[str, DiffResult]:
-        """Compare two snapshots of a dataset.
+    def diff(
+        self, dataset: str, first: int, second: int, where: Filter | None = None
+    ) -> tuple[str, DiffResult]:
+        """Compare two snapshots of a dataset, optionally only the rows of a filter.
 
         Returns:
             The dataset name and the differences.
@@ -54,9 +57,11 @@ class ProjectView:
             InputError: If nothing is open or a snapshot does not exist.
             StorageError: If the project cannot be read.
         """
-        return compare_snapshots(self._require(), dataset, first, second)
+        return compare_snapshots(self._require(), dataset, first, second, where=where)
 
-    def report_html(self, dataset: str, first: int, second: int) -> str:
+    def report_html(
+        self, dataset: str, first: int, second: int, where: Filter | None = None
+    ) -> str:
         """Return the HTML report comparing two snapshots of a dataset.
 
         Raises:
@@ -64,7 +69,7 @@ class ProjectView:
             StorageError: If the project cannot be read.
         """
         path = self._require()
-        name, result = compare_snapshots(path, dataset, first, second)
+        name, result = compare_snapshots(path, dataset, first, second, where=where)
         return format_html(result, f"{name} #{first}", f"{name} #{second}")
 
     def export_definition(self, dataset: str, seq: int, output: Path) -> None:

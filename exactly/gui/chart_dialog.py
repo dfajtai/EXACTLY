@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
+from exactly.domain.filters import Filter
+from exactly.errors import ExactlyError
 from exactly.gui import chart
 from exactly.gui.common import TITLE, fit, guarded
+from exactly.gui.filter_bar import FilterBar
+from exactly.gui.filter_dialog import Choices
 from exactly.gui.tasks import run_blocking
 from exactly.services.series import SeriesData
 
@@ -24,7 +28,9 @@ class ChartDialog:
         parent: tk.Misc,
         dataset: str,
         columns: list[str],
-        load: Callable[[str], SeriesData],
+        load: Callable[[str, Filter | None], SeriesData],
+        filter_columns: Sequence[str],
+        choices: Choices,
     ) -> None:
         """Build and show the window (it stays open next to the main window).
 
@@ -32,9 +38,13 @@ class ChartDialog:
             parent: Window the chart belongs to.
             dataset: Dataset name, for the title.
             columns: The numeric columns that can be charted.
-            load: Reads the series of a column (slow; called on a helper thread).
+            load: Reads the series of a column, keeping only the keys that match
+                the row filter if one is given (slow; called on a helper thread).
+            filter_columns: Column names the row filter can use.
+            choices: Gives the values of a column for the filter's pick lists.
         """
         self._load = load
+        self.where: Filter | None = None
         self._parent = parent
         self.data: SeriesData | None = None
         self._chosen: set[str] = set()
@@ -69,6 +79,10 @@ class ChartDialog:
         )
         box.pack(fill="x", pady=(2, 10))
         box.bind("<<ComboboxSelected>>", lambda _e: guarded(self._reload)())
+
+        ttk.Label(side, text="Rows", style="Bold.TLabel").pack(anchor="w")
+        self.bar = FilterBar(side, lambda: filter_columns, choices, self._refilter, compact=True)
+        self.bar.frame.pack(fill="x", pady=(2, 10))
 
         ttk.Label(side, text="Time axis", style="Bold.TLabel").pack(anchor="w")
         self.x_var = tk.StringVar(value=chart.BY_DATE)
@@ -143,7 +157,9 @@ class ChartDialog:
         """Read the chosen column over all versions and pick the keys to start with."""
         column = self.column_var.get()
         self.data = run_blocking(
-            self._parent, f"Reading {column} of every version", lambda _p: self._load(column)
+            self._parent,
+            f"Reading {column} of every version",
+            lambda _p: self._load(column, self.where),
         )
         self._chosen = set(chart.movers(self.data, _TOP)) or {
             s.key for s in self.data.series[:_TOP]
@@ -151,6 +167,17 @@ class ChartDialog:
         self.search_var.set("")
         self._fill_keys()
         self._redraw()
+
+    def _refilter(self, where: Filter | None) -> None:
+        """Read the data again for a new row filter; keep the old one if that fails."""
+        before = self.where
+        self.where = where
+        try:
+            self._reload()
+        except ExactlyError as exc:
+            self.where = before
+            self.bar.set(before)
+            messagebox.showerror(TITLE, str(exc), parent=self.window)
 
     def _fill_keys(self) -> None:
         """List the keys that match the search; keep the chosen ones selected."""

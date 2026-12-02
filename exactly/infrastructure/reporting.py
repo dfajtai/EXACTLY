@@ -51,6 +51,7 @@ def format_text(result: DiffResult, old_label: str, new_label: str) -> str:
             if result.ignored_columns
             else []
         ),
+        *([f"Filter: {result.where}"] if result.where else []),
         "",
         (
             f"Summary: {len(added)} added, {len(removed)} removed, "

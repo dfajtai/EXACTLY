@@ -8,6 +8,16 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Row filters (`domain/filters.py`): conditions on columns (equals, greater / less
+  than with or without equality, is one of a list, in range with minimum and
+  maximum, contains, is empty), joined with AND / OR without brackets (AND binds
+  tighter), NOT on a condition and on the whole filter. Text is compared ignoring
+  case, numbers as numbers.
+- GUI: a filter window (conditions as rows; "is one of" opens a pick list with check
+  marks, search and counts) used in three places: *Show changes* (a modified row is
+  shown if its old or new version matches; reports follow the filter), *Chart* (keys
+  that match in any version) and the new *Search...* window (rows of a version that
+  match, saved as CSV).
 - GUI: Backups window (list with check, back up now, restore, delete, check the project,
   open folder). Restoring keeps the replaced project as `<project>.before-restore`.
   Setting: back up before storing new versions (off by default).
