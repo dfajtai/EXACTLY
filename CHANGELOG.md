@@ -24,10 +24,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Help > About is a proper About window: icon, name, the motto "Every change, exactly
-  where it happened.", the long name with the letters that spell EXACTLY highlighted, the
-  version (with the commit id), Python and Tk versions, the catalog location, a short
-  description, and buttons for Quick start and "Copy details" (for bug reports).
+- Help > About is a proper About window: icon, name, the long name with the letters that
+  spell EXACTLY highlighted, the version (with the commit id), Python and Tk versions, the
+  catalog location, the description from the README, and buttons for Quick start and
+  "Copy details" (for bug reports).
 - The Versions page has a "Show" filter for a project with several datasets, the side bar
   shows the project's dataset and version counts, and File > Open recent lists the
   projects of the catalog.

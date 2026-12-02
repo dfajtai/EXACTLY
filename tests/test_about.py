@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from exactly.gui.about_text import MOTTO, NAME, PARTS, about_details
+from exactly.gui.about_text import NAME, PARTS, SUMMARY, about_details
 
 
 def test_the_acronym_parts_spell_the_name_and_the_bold_letters_spell_exactly() -> None:
@@ -20,5 +20,9 @@ def test_details_name_the_version_and_the_files() -> None:
     assert lines[-2:] == ["Catalog: /c/catalog.db", "Settings: /c/settings.json"]
 
 
-def test_there_is_a_motto() -> None:
-    assert MOTTO.endswith(".")
+def test_the_about_text_is_the_readme_introduction() -> None:
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    paragraphs = [p for p in readme.split("\n\n") if p.startswith("Track changes")]
+    assert paragraphs, "the README introduction moved"
+    intro = " ".join(paragraphs[0].replace("*", "").split())
+    assert intro == SUMMARY

@@ -1,4 +1,4 @@
-"""The About window: icon, name, motto, version and where things live."""
+"""The About window: icon, name, version and where things live."""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ from pathlib import Path
 from tkinter import font, ttk
 
 from exactly import display_version
-from exactly.gui.about_text import MOTTO, NAME, PARTS, SUMMARY, about_details
+from exactly.gui.about_text import NAME, PARTS, SUMMARY, about_details
 from exactly.gui.common import ACCENT, MUTED, TITLE, fit
 from exactly.gui.icon_data import ICONS
 
 
 class AboutDialog:
-    """A friendly window with the program's name, motto and version."""
+    """A friendly window with the program's name and version."""
 
     def __init__(
         self,
@@ -38,8 +38,8 @@ class AboutDialog:
         win = tk.Toplevel(parent)
         self.window = win
         win.title(f"About {TITLE}")
-        fit(win, 560, 600)
-        win.minsize(480, 540)
+        fit(win, 560, 520)
+        win.minsize(480, 480)
         win.resizable(False, False)
         body = ttk.Frame(win, padding=(28, 24, 28, 18))
         body.pack(fill="both", expand=True)
@@ -61,14 +61,7 @@ class AboutDialog:
 
         self._icon = tk.PhotoImage(data=ICONS[128])
         ttk.Label(body, image=self._icon).pack(pady=(0, 8))
-        ttk.Label(body, text=TITLE, font=self._big).pack()
-        tk.Label(
-            body,
-            text=MOTTO,
-            font=self._italic,
-            foreground=ACCENT,
-            background=ttk.Style(win).lookup("TFrame", "background") or win.cget("background"),
-        ).pack(pady=(2, 10))
+        ttk.Label(body, text=TITLE, font=self._big).pack(pady=(0, 10))
         self._acronym(body)
         ttk.Separator(body).pack(fill="x", pady=16)
         ttk.Label(
