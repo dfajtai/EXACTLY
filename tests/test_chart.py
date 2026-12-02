@@ -126,3 +126,32 @@ def test_svg_and_csv(project: Path) -> None:
     assert rows[0] == "version,name,saved,1,3"
     assert rows[1].startswith("1,v1,2024-01-01") and rows[1].endswith(",100.0,300.0")
     assert rows[3].endswith(",130.0,")
+
+
+def test_the_legend_has_a_margin_of_its_own_and_covers_no_curve(project: Path) -> None:
+    data = collect_series(project, "people", "Salary")
+    lines = chart.make_lines(data, ["1", "2", "3"], chart.PER_KEY)
+
+    plain = chart.build_scene(data, lines, chart.BY_DATE, 800, 400)
+    with_legend = chart.build_scene(data, lines, chart.BY_DATE, 800, 400, legend=True)
+
+    assert plain.legend == ()
+    assert [name for name, _colour in with_legend.legend] == ["1", "2", "3"]
+    assert [colour for _name, colour in with_legend.legend] == [p.colour for p in with_legend.lines]
+    assert with_legend.plot[2] < plain.plot[2]  # the plot gave room to the legend
+    assert with_legend.legend_x > with_legend.plot[2]  # and the legend starts right of it
+    assert with_legend.legend_x + 12 < with_legend.width
+    for line in with_legend.lines:
+        assert all(x <= with_legend.plot[2] for x, _y, _i, _v in line.points)
+
+
+def test_long_names_are_cut_and_the_svg_lists_the_legend(project: Path) -> None:
+    assert chart.legend_text("short") == "short"
+    cut = chart.legend_text("x" * 40)
+    assert len(cut) == chart.LEGEND_LABEL and cut.endswith("…")
+
+    data = collect_series(project, "people", "Salary")
+    lines = chart.make_lines(data, ["1", "2"], chart.PER_KEY)
+    svg = chart.to_svg(chart.build_scene(data, lines, chart.BY_DATE, 640, 360, legend=True))
+    xml.dom.minidom.parseString(svg)
+    assert svg.count("<rect") == 2 + 2  # background, plot frame and one box per curve

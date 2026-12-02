@@ -16,7 +16,6 @@ from exactly.gui.filter_dialog import Choices
 from exactly.gui.tasks import run_blocking
 from exactly.services.series import SeriesData
 
-_LEGEND_LIMIT = 12
 _TOP = 10
 
 
@@ -271,7 +270,9 @@ class ChartPanel:
         )
         width, height = max(canvas.winfo_width(), 320), max(canvas.winfo_height(), 240)
         lines = self._lines()
-        scene = chart.build_scene(data, lines, self.x_var.get(), width, height)
+        scene = chart.build_scene(
+            data, lines, self.x_var.get(), width, height, len(lines) <= chart.LEGEND_LIMIT
+        )
         self._scene = scene
         left, top, right, bottom = scene.plot
         for y, text in scene.y_ticks:
@@ -298,13 +299,12 @@ class ChartPanel:
                 canvas.create_oval(
                     x - 3, y - 3, x + 3, y + 3, fill=line.colour, outline=line.colour
                 )
-        if len(scene.lines) <= _LEGEND_LIMIT:
-            for number, line in enumerate(scene.lines):
-                y = top + 8 + number * 16
-                canvas.create_rectangle(
-                    right - 150, y - 4, right - 138, y + 4, fill=line.colour, outline=line.colour
-                )
-                canvas.create_text(right - 132, y, text=line.label[:22], anchor="w", fill="#374151")
+        for number, (name, colour) in enumerate(scene.legend):
+            y = top + 8 + number * 16
+            canvas.create_rectangle(
+                scene.legend_x, y - 4, scene.legend_x + 12, y + 4, fill=colour, outline=colour
+            )
+            canvas.create_text(scene.legend_x + 18, y, text=name, anchor="w", fill="#374151")
         self._describe()
 
     def _describe(self) -> None:
@@ -350,7 +350,10 @@ class ChartPanel:
             filetypes=[("SVG picture", "*.svg")],
         )
         if chosen:
-            scene = chart.build_scene(self.data, self._lines(), self.x_var.get(), 1000, 600)
+            lines = self._lines()
+            scene = chart.build_scene(
+                self.data, lines, self.x_var.get(), 1000, 600, len(lines) <= chart.LEGEND_LIMIT
+            )
             Path(chosen).write_text(chart.to_svg(scene), encoding="utf-8")
 
     def save_csv(self) -> None:

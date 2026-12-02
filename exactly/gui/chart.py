@@ -28,6 +28,8 @@ PALETTE = (
     "#b45309",
 )
 MAX_LINES = 200
+LEGEND_LIMIT = 12  # with more curves than this there is no legend
+LEGEND_LABEL = 24  # characters of a name shown in the legend
 MARGIN = (64, 30, 44, 46)  # left, top, right, bottom
 
 BY_DATE = "date"
@@ -79,6 +81,8 @@ class Scene:
         x_ticks: Pixel position and text of the labels under the chart.
         y_ticks: Pixel position and text of the labels at the side.
         y_label: Name of the charted column.
+        legend: Name and colour of each curve, to be listed right of the plot (empty: none).
+        legend_x: Pixel position where the legend starts (left edge of the colour boxes).
     """
 
     width: int
@@ -88,6 +92,13 @@ class Scene:
     x_ticks: tuple[tuple[float, str], ...]
     y_ticks: tuple[tuple[float, str], ...]
     y_label: str
+    legend: tuple[tuple[str, str], ...] = ()
+    legend_x: float = 0.0
+
+
+def legend_text(label: str) -> str:
+    """A curve's name as shown in the legend (long names are cut)."""
+    return label if len(label) <= LEGEND_LABEL else label[: LEGEND_LABEL - 1] + "…"
 
 
 def movers(data: SeriesData, count: int) -> list[str]:
@@ -175,11 +186,22 @@ def format_number(value: float) -> str:
 
 
 def build_scene(
-    data: SeriesData, lines: Sequence[Line], x_mode: str, width: int, height: int
+    data: SeriesData,
+    lines: Sequence[Line],
+    x_mode: str,
+    width: int,
+    height: int,
+    legend: bool = False,
 ) -> Scene:
-    """Place the curves, axes and labels in a drawing of the given size."""
+    """Place the curves, axes and labels in a drawing of the given size.
+
+    With ``legend`` the names of the curves are listed to the right of the plot, in
+    a margin of their own, so they never cover a curve.
+    """
     left, top, right, bottom = MARGIN
-    plot = (float(left), float(top), float(width - right), float(height - bottom))
+    names = [legend_text(line.label) for line in lines[:MAX_LINES]]
+    legend_width = (max(len(n) for n in names) * 7 + 40) if legend and names else 0
+    plot = (float(left), float(top), float(width - right - legend_width), float(height - bottom))
     positions = _x_positions(data, x_mode)
     values = [v for line in lines for v in line.values if v is not None]
     low, high = (min(values), max(values)) if values else (0.0, 1.0)
@@ -227,6 +249,8 @@ def build_scene(
         tuple(_x_ticks(data, positions, px, plot)),
         tuple((py(t), format_number(t)) for t in ticks),
         data.column,
+        legend=tuple((n, p.colour) for n, p in zip(names, polylines)) if legend_width else (),
+        legend_x=plot[2] + 18.0,
     )
 
 
@@ -297,6 +321,13 @@ def to_svg(scene: Scene) -> str:
                 )
         for x, y, _index, _value in line.points:
             parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3" fill="{line.colour}"/>')
+    for number, (name, colour) in enumerate(scene.legend):
+        y = top + 8 + number * 16
+        parts.append(
+            f'<rect x="{scene.legend_x:.1f}" y="{y - 5:.1f}" width="12" height="10" '
+            f'fill="{colour}"/>'
+        )
+        parts.append(_svg_text(scene.legend_x + 18, y + 4, name))
     parts.append("</svg>")
     return "\n".join(parts) + "\n"
 

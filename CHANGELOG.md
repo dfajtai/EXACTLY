@@ -8,6 +8,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Chart: the legend (the names of the curves) now has a margin of its own right of the plot, so
+  it no longer covers curves; it is also in the SVG export. With more than 12 curves there is
+  still no legend.
 - Chart: the list of keys has the whole height of the page (about 13 rows visible instead of 4),
   with a count of the chosen and shown keys under it; the other settings (variable, time axis,
   curves, row filter) are in a compact strip above the chart.
