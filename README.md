@@ -139,6 +139,9 @@ Check the result with `scripts\windows\smoke_test.bat` (finds `dist\exactly.exe`
 the target machine. See [ARCHITECTURE.md](ARCHITECTURE.md#packaging) for
 details and for what is still unverified on Windows 7.
 
+The icon is drawn by `scripts/make_icon.py` (needs Pillow) into `assets/` and
+`exactly/gui/icon_data.py`.
+
 ## History
 
 An earlier C# / Avalonia prototype is preserved on the

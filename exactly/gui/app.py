@@ -27,7 +27,7 @@ from exactly.gui.catalog_panel import CatalogPanel
 from exactly.gui.changes import ChangeModel, build_model
 from exactly.gui.changes_page import ChangesActions, ChangesPage
 from exactly.gui.chart_panel import ChartPanel
-from exactly.gui.common import STRIPE, TITLE, apply_style, guarded, local_text
+from exactly.gui.common import STRIPE, TITLE, apply_icon, apply_style, guarded, local_text
 from exactly.gui.dialogs import (
     DEFINITIONS,
     WORKBOOKS,
@@ -124,6 +124,7 @@ class App:
         root.geometry("1180x720")
         root.minsize(900, 520)
         apply_style(root)
+        apply_icon(root)
         self.log_buffer = LogBuffer()
         package_logger = logging.getLogger("exactly")
         package_logger.setLevel(

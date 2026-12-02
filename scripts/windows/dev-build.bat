@@ -14,6 +14,7 @@ for /f %%i in ('git rev-parse --short HEAD 2^>nul') do >exactly\_build.py echo C
 
 set /p VERSION=<VERSION
 ".venv\Scripts\python.exe" -m nuitka --standalone --lto=no --assume-yes-for-downloads --enable-plugin=tk-inter ^
+    --windows-icon-from-ico=assets\exactly.ico ^
     --product-name=EXACTLY --product-version=%VERSION% --file-version=%VERSION% ^
     --file-description="EXACTLY - Excel change tracking (dev build)" ^
     --output-dir=dist-dev --output-filename=exactly.exe exactly

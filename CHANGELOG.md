@@ -6,6 +6,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- An application icon (a table with a changed, an added and a removed cell in front of
+  an older sheet): window and taskbar icon, `assets/exactly.ico` for `exactly.exe` and
+  the shortcut (`build.bat`, `dev-build.bat`, `shortcut.bat`). `scripts/make_icon.py`
+  draws it again (needs Pillow).
+
 ## [0.1.4] - 2026-12-02
 
 ### Changed

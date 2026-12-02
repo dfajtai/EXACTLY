@@ -18,6 +18,7 @@ set "VBS=%TEMP%\exactly-shortcut.vbs"
 >>"%VBS%" echo s.TargetPath = "%EXE%"
 >>"%VBS%" echo s.Arguments = "gui"
 >>"%VBS%" echo s.WorkingDirectory = "%CD%"
+>>"%VBS%" echo s.IconLocation = "%CD%\assets\exactly.ico"
 >>"%VBS%" echo s.Description = "EXACTLY - Excel change tracking"
 >>"%VBS%" echo s.Save
 cscript //nologo "%VBS%"

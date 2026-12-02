@@ -81,6 +81,21 @@ def apply_style(root: tk.Tk) -> None:
     root._exactly_fonts = (base, bold, big)  # type: ignore[attr-defined]  # keep alive
 
 
+def apply_icon(root: tk.Tk) -> None:
+    """Give the window (and the dialogs opened from it) the program icon.
+
+    The pictures are embedded in ``icon_data``. A failure only costs the icon.
+    """
+    try:
+        from exactly.gui.icon_data import ICONS
+
+        images = [tk.PhotoImage(data=data) for _size, data in sorted(ICONS.items())]
+        root.iconphoto(True, *images)
+        root._exactly_icons = images  # type: ignore[attr-defined]  # keep alive
+    except tk.TclError:
+        logger.debug("Could not set the window icon", exc_info=True)
+
+
 def local_text(utc_text: str | None) -> str:
     """Show a stored UTC time (``2024-05-01T13:30:00Z``) as local ``YYYY-MM-DD HH:MM``."""
     if not utc_text:
