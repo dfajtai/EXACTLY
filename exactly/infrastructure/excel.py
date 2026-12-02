@@ -15,6 +15,7 @@ from __future__ import annotations
 import datetime
 import io
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Iterator, Tuple
 
@@ -27,6 +28,7 @@ from exactly.domain.definition import CellRange
 from exactly.domain.models import CellValue, DocumentProperties, Table
 from exactly.domain.normalize import normalize_cell, normalize_name
 from exactly.errors import InputError
+from exactly.infrastructure.formulas import formula_columns
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +52,7 @@ def read_table(
     sheet: str | None = None,
     header_row: int | None = None,
     cell_range: CellRange | None = None,
+    detect_formulas: bool = False,
 ) -> Table:
     """Read one worksheet as a table of normalized values.
 
@@ -61,11 +64,12 @@ def read_table(
         header_row: 1-based row number of the header. Defaults to the first
             row of ``cell_range``, or the first row that contains anything.
         cell_range: Only this part of the sheet is the table.
+        detect_formulas: Also note the columns that hold formulas.
 
     Returns:
         The table with normalized cell values.
     """
-    return read_workbook(path, sheet, header_row, cell_range)[0]
+    return read_workbook(path, sheet, header_row, cell_range, detect_formulas)[0]
 
 
 def list_sheets(path: Path) -> list[str]:
@@ -90,6 +94,7 @@ def read_workbook(
     sheet: str | None = None,
     header_row: int | None = None,
     cell_range: CellRange | None = None,
+    detect_formulas: bool = False,
 ) -> tuple[Table, DocumentProperties]:
     """Read one worksheet and the workbook's document properties.
 
@@ -104,6 +109,8 @@ def read_workbook(
             row of ``cell_range``, or the first row that contains anything.
         cell_range: Only this part of the sheet is the table: its columns,
             and its rows from the first (the header) to the last, if given.
+        detect_formulas: Also find which columns hold formulas (see
+            ``Table.formula_columns``). This scans the sheet once more.
 
     Returns:
         The table with normalized cell values, and the properties stored in
@@ -121,10 +128,16 @@ def read_workbook(
     workbook = _open_workbook(data, path)
     try:
         worksheet = _select_worksheet(workbook, sheet)
-        table = _read_worksheet(worksheet, header_row, cell_range)
+        table, header_number = _read_worksheet(worksheet, header_row, cell_range)
         properties = _read_properties(workbook)
+        title = worksheet.title
     finally:
         workbook.close()
+    if detect_formulas:
+        first_column = cell_range.first_column if cell_range else 1
+        last_row = cell_range.last_row if cell_range else None
+        found = formula_columns(data, title, header_number, first_column, table.columns, last_row)
+        table = replace(table, formula_columns=found)
 
     logger.info(
         "Read %d rows and %d columns from sheet '%s' of %s",
@@ -198,8 +211,12 @@ def _select_worksheet(workbook: Workbook, sheet: str | None) -> ReadOnlyWorkshee
 
 def _read_worksheet(
     worksheet: ReadOnlyWorksheet, header_row: int | None, cell_range: CellRange | None
-) -> Table:
-    """Turn a worksheet, or the part of it given by ``cell_range``, into a table."""
+) -> tuple[Table, int]:
+    """Turn a worksheet, or the part of it given by ``cell_range``, into a table.
+
+    Returns:
+        The table and the 1-based row number of its header.
+    """
     worksheet.reset_dimensions()  # some generators write a wrong size hint
     # The stubs declare iter_rows for the normal Worksheet only.
     rows: RawRow = worksheet.iter_rows(values_only=True)  # type: ignore[misc]
@@ -237,7 +254,7 @@ def _read_worksheet(
             worksheet.title,
             ignored_cells,
         )
-    return Table(columns=columns, rows=tuple(data_rows))
+    return Table(columns=columns, rows=tuple(data_rows)), header_number
 
 
 def _find_header(

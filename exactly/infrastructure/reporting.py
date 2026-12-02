@@ -52,6 +52,14 @@ def format_text(result: DiffResult, old_label: str, new_label: str) -> str:
             else []
         ),
         *([f"Filter: {result.where}"] if result.where else []),
+        *(
+            [
+                "Computed by formulas (results, not typed values): "
+                + ", ".join(result.formula_columns)
+            ]
+            if result.formula_columns
+            else []
+        ),
         "",
         (
             f"Summary: {len(added)} added, {len(removed)} removed, "
@@ -148,6 +156,12 @@ def format_html(result: DiffResult, old_label: str, new_label: str) -> str:
         + (
             f"<br>Ignored columns: {esc(', '.join(result.ignored_columns))}"
             if result.ignored_columns
+            else ""
+        )
+        + (
+            f"<br>Computed by formulas (results, not typed values): "
+            f"{esc(', '.join(result.formula_columns))}"
+            if result.formula_columns
             else ""
         )
         + "</p>",

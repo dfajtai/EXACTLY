@@ -62,6 +62,7 @@ class DefinitionEditor:
         """Start with nothing open."""
         self.path: Path | None = None
         self.sheets: list[str] = []
+        self.formula_columns: tuple[str, ...] = ()
         self.sheet: str | None = None
         self.header_row: int | None = None
         self.cell_range: CellRange | None = None
@@ -118,7 +119,9 @@ class DefinitionEditor:
             sheet=self.sheet,
             header_row=self.header_row,
             cell_range=self.cell_range,
+            detect_formulas=True,
         )
+        self.formula_columns = table.formula_columns
         chosen = {row.name: row for row in self.columns}
         rows = []
         for suggestion in suggest_table(table).columns:

@@ -508,7 +508,13 @@ version used in the release notes.
 - **Multiple tables per sheet or merged header cells.** Not handled; the
   MVP expects one rectangular table. Collect real examples first.
 - **Formulas.** Only cached values are compared. A changed formula with the
-  same result is invisible. Acceptable for the MVP.
+  same result is invisible. Columns whose cells are formulas are marked
+  (`Table.formula_columns`, `ƒ` in the GUI, a line in the reports) so a reader knows
+  the value is a result. `infrastructure/formulas.py` finds them by streaming the sheet's
+  XML for `<f>` elements (after a fast byte check that skips sheets without any), within the
+  first 5,000 data rows; it never fails the read. The set is stored per version
+  (`snapshot.formula_columns`, additive), compared nowhere and not part of the content hash.
+  Measured on 50,000 rows by 30 columns: +0.5 s over an 11 to 17 s read.
 - **Large files.** Measured on Linux, Python 3.8, with synthetic tables of 100,000
   rows and 30 columns (a 20 MB `.xlsx`, `scripts/make_big_sample.py`):
   reading and storing one snapshot takes about 35 s and 210 MB of memory
@@ -654,9 +660,8 @@ user edits. The suggestion is a function of the values only (pure, in
 6. Each suggestion carries a reason and sample values, so the user (and the
    GUI) can see why.
 
-Later, and only if worthwhile: read the sheet a second time without
-`data_only` to flag columns that hold formulas ("computed"), shown dimmed in
-reports.
+Done (see section 14, Formulas): columns that hold formulas are flagged, by scanning the
+sheet's XML rather than reading the sheet a second time without `data_only`.
 
 Command line (M5):
 

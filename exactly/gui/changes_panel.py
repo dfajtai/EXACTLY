@@ -146,6 +146,8 @@ class ChangesPanel:
             notes.append("New columns: " + ", ".join(model.added_columns))
         if model.removed_columns:
             notes.append("Removed columns: " + ", ".join(model.removed_columns))
+        if model.formula_columns:
+            notes.append("ƒ computed by formulas: " + ", ".join(model.formula_columns))
         if model.ignored_columns:
             notes.append("Not compared: " + ", ".join(model.ignored_columns))
         if model.excluded:
@@ -219,7 +221,7 @@ class ChangesPanel:
             parent,
             "end",
             iid=f"{parent}.c{number}",
-            text=cell.column,
+            text=cell.label,
             values=("", cell.old, cell.new),
         )
 

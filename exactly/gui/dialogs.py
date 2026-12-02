@@ -10,6 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from exactly.domain.definition import ColumnRole, ColumnType
 from exactly.errors import ExactlyError, InputError
+from exactly.gui.changes import FORMULA
 from exactly.gui.common import KEY_ROW, STRIPE, TITLE, fit, guarded
 from exactly.gui.editor import DefinitionEditor
 from exactly.gui.tasks import run_blocking
@@ -162,6 +163,8 @@ class DefinitionDialog:
 
         self.problem_label = ttk.Label(body, text="", style="Warning.TLabel", wraplength=900)
         self.problem_label.pack(anchor="w", pady=(4, 0))
+        self.formula_label = ttk.Label(body, text="", style="Muted.TLabel", wraplength=900)
+        self.formula_label.pack(anchor="w", pady=(2, 0))
         ttk.Label(body, text="Preview of the first rows", style="Bold.TLabel").pack(
             anchor="w", pady=(8, 2)
         )
@@ -262,6 +265,15 @@ class DefinitionDialog:
         self.header_var.set("" if editor.header_row is None else str(editor.header_row))
         self.range_var.set(editor.range_text)
         self.columns_tree.delete(*self.columns_tree.get_children())
+        computed = set(editor.formula_columns)
+        self.formula_label.configure(
+            text=(
+                f"{FORMULA} = the cells are formulas: " + ", ".join(editor.formula_columns) + ". "
+                "EXACTLY compares their results (the values Excel saved), not the formulas."
+            )
+            if computed
+            else ""
+        )
         for index, row in enumerate(editor.columns):
             tags = ("key",) if row.role is ColumnRole.KEY else (("stripe",) if index % 2 else ())
             self.columns_tree.insert(
@@ -269,7 +281,13 @@ class DefinitionDialog:
                 "end",
                 iid=str(index),
                 tags=tags,
-                values=(row.name, row.type.value, row.role.value, row.samples, row.reason),
+                values=(
+                    f"{row.name}  {FORMULA}" if row.name in computed else row.name,
+                    row.type.value,
+                    row.role.value,
+                    row.samples,
+                    row.reason,
+                ),
             )
         if keep is not None:
             self.columns_tree.selection_set(str(keep))

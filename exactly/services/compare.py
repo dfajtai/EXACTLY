@@ -63,6 +63,7 @@ def compare_files(
 
     ignored = definition.ignored_columns if definition else ()
     result = _diff(old, new, keys, ignored, where)
+    result = _with_formulas(result, new, old.formula_columns + new.formula_columns)
 
     logger.info(
         "Compared %s and %s: %d changed cells or rows, %d unchanged rows",
@@ -112,6 +113,10 @@ def compare_snapshots(
         old = store.load_table(name, first)
         new = store.load_table(name, second)
         old_text = store.definition_json(name, first)
+        formulas = (
+            store.get_snapshot(name, first).source.formula_columns
+            + store.get_snapshot(name, second).source.formula_columns
+        )
         new_text = store.definition_json(name, second)
     if old_text != new_text:
         logger.warning(
@@ -125,6 +130,7 @@ def compare_snapshots(
         definition = definition_from_json(new_text).tables[0]
     ignored = definition.ignored_columns if definition else ()
     result = _diff(old, new, keys, ignored, where)
+    result = _with_formulas(result, new, formulas)
     logger.info(
         "Compared snapshots #%d and #%d of '%s': %d changed cells or rows",
         first,
@@ -138,9 +144,20 @@ def compare_snapshots(
 def _read(path: Path, layout: Layout, definition: TableDef | None) -> Table:
     """Read one workbook and apply the definition, if any."""
     table = read_table(
-        path, sheet=layout.sheet, header_row=layout.header_row, cell_range=layout.cell_range
+        path,
+        sheet=layout.sheet,
+        header_row=layout.header_row,
+        cell_range=layout.cell_range,
+        detect_formulas=True,
     )
     return apply_to_table(table, definition).table if definition else table
+
+
+def _with_formulas(result: DiffResult, new: Table, formulas: Sequence[str]) -> DiffResult:
+    """Note which compared columns hold formulas (in the order of the newer table)."""
+    wanted = set(formulas) - set(result.ignored_columns)
+    ordered = [c for c in new.columns if c in wanted]
+    return replace(result, formula_columns=tuple(ordered + sorted(wanted - set(ordered))))
 
 
 def _diff(

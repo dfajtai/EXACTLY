@@ -29,7 +29,8 @@ history you can query years later.
   the command line stays complete and is what scheduled runs use.
 - No live Excel integration (no COM, no add-in, no macros).
 - No `.xls` (BIFF) files, only `.xlsx` / `.xlsm`.
-- No formula tracking, only the cached values Excel stored in the file.
+- No formula tracking: the values Excel stored in the file are compared, not the formulas.
+  Columns that hold formulas are marked (ƒ) so a changed value is known to be a result.
 - No multi-user or server mode.
 
 ## Compatibility

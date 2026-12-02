@@ -135,7 +135,11 @@ def apply_definition(table: Table, definition: TableDef) -> Conversion:
         ColumnProblem(names[p], counts[p], examples[p]) for p in range(len(kept)) if counts[p]
     )
     return Conversion(
-        table=Table(columns=names, rows=tuple(rows)),
+        table=Table(
+            columns=names,
+            rows=tuple(rows),
+            formula_columns=tuple(n for n in table.formula_columns if n in names),
+        ),
         problems=problems,
         unknown_columns=tuple(unknown),
         missing_columns=missing,
@@ -148,9 +152,11 @@ def drop_columns(table: Table, names: Collection[str]) -> Table:
     keep = [i for i, name in enumerate(table.columns) if name not in names]
     if len(keep) == len(table.columns):
         return table
+    columns = tuple(table.columns[i] for i in keep)
     return Table(
-        columns=tuple(table.columns[i] for i in keep),
+        columns=columns,
         rows=tuple(tuple(row[i] for i in keep) for row in table.rows),
+        formula_columns=tuple(n for n in table.formula_columns if n in columns),
     )
 
 

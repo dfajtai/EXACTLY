@@ -9,6 +9,7 @@ from exactly.domain.models import CellValue, Change, ChangeKind, DiffResult, Key
 from exactly.infrastructure.reporting import format_key, format_value
 
 SUMMARY_VALUES = 4
+FORMULA = "ƒ"  # marks columns computed by formulas
 
 
 @dataclass(frozen=True)
@@ -19,11 +20,18 @@ class CellNode:
         column: Column name.
         old: Previous value as text (empty for an added row).
         new: New value as text (empty for a removed row).
+        computed: Whether the column holds formulas, so the values are results.
     """
 
     column: str
     old: str
     new: str
+    computed: bool = False
+
+    @property
+    def label(self) -> str:
+        """The column name, marked when the cells are computed by formulas."""
+        return f"{self.column}  {FORMULA}" if self.computed else self.column
 
 
 @dataclass(frozen=True)
@@ -62,6 +70,7 @@ class ChangeModel:
         ignored_columns: Columns left out of the comparison on purpose.
         excluded: Rows left out because of an empty or duplicate key.
         where: Description of the row filter that was applied, if any.
+        formula_columns: Compared columns computed by formulas (marked in the view).
     """
 
     key_columns: tuple[str, ...]
@@ -76,6 +85,7 @@ class ChangeModel:
     ignored_columns: tuple[str, ...]
     excluded: int
     where: str | None = None
+    formula_columns: tuple[str, ...] = ()
 
     @property
     def has_differences(self) -> bool:
@@ -88,6 +98,7 @@ def build_model(result: DiffResult) -> ChangeModel:
     keys = result.key_columns
     rows: list[RowNode] = []
     modified_cells: dict[Key, list[Change]] = {}
+    formulas = set(result.formula_columns)
     for change in result.changes:
         if change.kind is ChangeKind.MODIFIED:
             modified_cells.setdefault(change.key, []).append(change)
@@ -98,6 +109,7 @@ def build_model(result: DiffResult) -> ChangeModel:
                 column,
                 "" if added else _cell_text(value),
                 _cell_text(value) if added else "",
+                column in formulas,
             )
             for column, value in change.row
         )
@@ -105,13 +117,14 @@ def build_model(result: DiffResult) -> ChangeModel:
         rows.append(RowNode(change.kind, format_key(keys, change.key), _shorten(summary), cells))
     for key, changes in modified_cells.items():
         cells = tuple(
-            CellNode(str(c.column), _cell_text(c.old), _cell_text(c.new)) for c in changes
+            CellNode(str(c.column), _cell_text(c.old), _cell_text(c.new), str(c.column) in formulas)
+            for c in changes
         )
         rows.append(
             RowNode(
                 ChangeKind.MODIFIED,
                 format_key(keys, key),
-                _shorten(", ".join(c.column for c in cells)),
+                _shorten(", ".join(c.label for c in cells)),
                 cells,
             )
         )
@@ -130,6 +143,7 @@ def build_model(result: DiffResult) -> ChangeModel:
         ignored_columns=result.ignored_columns,
         excluded=len(result.key_problems),
         where=result.where,
+        formula_columns=result.formula_columns,
     )
 
 

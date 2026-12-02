@@ -24,6 +24,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Columns computed by formulas are marked. The program still compares the values Excel
+  stored (the results), but a column whose cells are formulas gets a ƒ in the definition
+  editor and in the changes view, and the text and HTML reports list them ("Computed by
+  formulas"). Each stored version remembers its formula columns (an additive column of the
+  project, no schema version change). They are found by a quick scan of the sheet's XML
+  (only the first 5,000 data rows; no extra time for a sheet without formulas).
 - Help > About is a proper About window: icon, name, the long name with the letters that
   spell EXACTLY highlighted, the version (with the commit id), Python and Tk versions, the
   catalog location, the description from the README, and buttons for Quick start and

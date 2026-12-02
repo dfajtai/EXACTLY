@@ -68,6 +68,7 @@ CREATE TABLE snapshot (
     columns       TEXT NOT NULL,
     definition_id INTEGER REFERENCES definition(id),
     sheet         TEXT,
+    formula_columns TEXT,
     UNIQUE (dataset_id, seq)
 );
 CREATE TABLE snapshot_row (
@@ -86,12 +87,16 @@ CREATE TABLE dataset_definition (
 CREATE TABLE schema_version (version INTEGER NOT NULL);
 """
 
+# Columns added later without a schema version change (see ``_ensure_schema``).
+_ADDED_COLUMNS = ("sheet", "formula_columns")
+
 _SNAPSHOT_COLUMNS = """
     s.seq, s.taken_at, s.label, s.source_name, s.source_sha256, s.content_sha256,
     s.source_size, s.source_modified, s.doc_creator, s.doc_last_modified_by,
     s.doc_created, s.doc_modified, s.doc_title, s.doc_keywords, s.columns,
     (SELECT COUNT(*) FROM snapshot_row r WHERE r.snapshot_id = s.id),
-    {sheet}
+    {sheet},
+    {formulas}
 """
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -155,7 +160,7 @@ class SnapshotStore:
             )
         self.path = path
         self._backups_keep = backups_keep
-        self._has_sheet = False
+        self._extra: set[str] = set()
         try:
             self._conn = sqlite3.connect(str(path))
         except sqlite3.Error as exc:
@@ -311,8 +316,8 @@ class SnapshotStore:
                 "INSERT INTO snapshot (dataset_id, seq, taken_at, label, source_name, "
                 "source_sha256, content_sha256, source_size, source_modified, doc_creator, "
                 "doc_last_modified_by, doc_created, doc_modified, doc_title, doc_keywords, "
-                "columns, definition_id, sheet) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "columns, definition_id, sheet, formula_columns) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     dataset_id,
                     seq,
@@ -332,6 +337,9 @@ class SnapshotStore:
                     json.dumps(list(table.columns), ensure_ascii=False),
                     definition_id,
                     source.sheet,
+                    json.dumps(list(source.formula_columns), ensure_ascii=False)
+                    if source.formula_columns
+                    else None,
                 ),
             )
             snapshot_id = cursor.lastrowid
@@ -569,17 +577,21 @@ class SnapshotStore:
 
     def _snapshot_columns(self) -> str:
         """The column list of snapshot queries (older projects have no sheet column)."""
-        return _SNAPSHOT_COLUMNS.format(sheet="s.sheet" if self._has_sheet else "NULL")
+        return _SNAPSHOT_COLUMNS.format(
+            sheet="s.sheet" if "sheet" in self._extra else "NULL",
+            formulas="s.formula_columns" if "formula_columns" in self._extra else "NULL",
+        )
 
     def _ensure_schema(self, create: bool) -> None:
         """Prepare the file, then make sure the sheet column exists where we may write."""
         self._prepare_schema(create)
         columns = {row[1] for row in self._conn.execute("PRAGMA table_info(snapshot)")}
-        if create and "sheet" not in columns:
-            with self._conn:  # additive: nothing is lost, older programs ignore it
-                self._conn.execute("ALTER TABLE snapshot ADD COLUMN sheet TEXT")
-            columns.add("sheet")
-        self._has_sheet = "sheet" in columns
+        for name in _ADDED_COLUMNS:
+            if create and name not in columns:
+                with self._conn:  # additive: nothing is lost, older programs ignore it
+                    self._conn.execute(f"ALTER TABLE snapshot ADD COLUMN {name} TEXT")
+                columns.add(name)
+        self._extra = columns & set(_ADDED_COLUMNS)
 
     def _prepare_schema(self, create: bool) -> None:
         """Create the tables in a new file, or verify an existing one."""
@@ -690,6 +702,7 @@ def _to_info(dataset: str, row: Sequence[Any]) -> SnapshotInfo:
                 keywords=row[13],
             ),
             sheet=row[16],
+            formula_columns=tuple(json.loads(row[17])) if row[17] else (),
         ),
         columns=tuple(json.loads(row[14])),
         row_count=row[15],

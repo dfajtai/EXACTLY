@@ -26,10 +26,14 @@ class Table:
     Attributes:
         columns: Column names in file order.
         rows: Data rows, each as long as ``columns``.
+        formula_columns: Columns whose cells are formulas in the workbook (the
+            values are their cached results). Informational only: it is never
+            compared and not part of the content hash.
     """
 
     columns: tuple[str, ...]
     rows: tuple[tuple[CellValue, ...], ...]
+    formula_columns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -89,6 +93,8 @@ class DiffResult:
         unchanged_rows: Number of matched rows with identical values.
         ignored_columns: Columns left out of the comparison on purpose.
         where: Description of the row filter that was applied, if any.
+        formula_columns: Compared columns that hold formulas (in either version),
+            so the values shown are results, not typed values.
     """
 
     key_columns: tuple[str, ...]
@@ -99,6 +105,7 @@ class DiffResult:
     unchanged_rows: int
     ignored_columns: tuple[str, ...] = ()
     where: str | None = None
+    formula_columns: tuple[str, ...] = ()
 
     @property
     def has_differences(self) -> bool:
@@ -148,6 +155,8 @@ class SourceInfo:
         properties: Properties stored inside the workbook.
         sheet: The worksheet the table was read from (``None`` for snapshots
             stored before the sheet was recorded).
+        formula_columns: Columns that held formulas when the version was stored
+            (empty if none, or for snapshots stored before this was recorded).
     """
 
     name: str
@@ -157,6 +166,7 @@ class SourceInfo:
     modified_at: str
     properties: DocumentProperties = DocumentProperties()
     sheet: str | None = None
+    formula_columns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

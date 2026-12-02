@@ -84,7 +84,11 @@ def take_snapshot(
 
     layout = resolve_layout(definition, sheet, header_row, cell_range)
     table, properties = read_workbook(
-        file_path, sheet=layout.sheet, header_row=layout.header_row, cell_range=layout.cell_range
+        file_path,
+        sheet=layout.sheet,
+        header_row=layout.header_row,
+        cell_range=layout.cell_range,
+        detect_formulas=True,
     )
     compared = table
     if definition is not None:
@@ -101,6 +105,7 @@ def take_snapshot(
         modified_at=modified_at,
         properties=properties,
         sheet=layout.sheet or _first_sheet(file_path),
+        formula_columns=table.formula_columns,
     )
     name = dataset or (definition.id if definition else file_path.stem)
     if keys:
