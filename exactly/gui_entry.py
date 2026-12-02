@@ -89,7 +89,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     asked_for_text = False  # --help or --version end with SystemExit
     try:
-        code = _load_cli()(["gui", *args])
+        top_level = args[:1] in (["--version"], ["-h"], ["--help"])
+        code = _load_cli()(args if top_level else ["gui", *args])
     except SystemExit as exc:
         asked_for_text = True
         code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)

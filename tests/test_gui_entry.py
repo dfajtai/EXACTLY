@@ -78,3 +78,12 @@ def test_with_a_console_nothing_is_replaced_or_shown(
     assert gui_entry.main([]) == 3
     assert shown == []
     assert "boom" in capsys.readouterr().err
+
+
+def test_version_and_help_go_to_the_program_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[Sequence[str]] = []
+    monkeypatch.setattr(gui_entry, "_load_cli", lambda: lambda argv: seen.append(argv) or 0)
+    monkeypatch.setattr(gui_entry, "show_message", lambda text, error: None)
+    gui_entry.main(["--version"])
+    gui_entry.main(["workbook.xlsx"])
+    assert seen == [["--version"], ["gui", "workbook.xlsx"]]
