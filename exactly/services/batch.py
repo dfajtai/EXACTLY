@@ -20,6 +20,7 @@ from exactly.infrastructure.files import file_facts, file_owner, sha256_of
 from exactly.infrastructure.reporting import format_html, format_text
 from exactly.infrastructure.storage import DEFAULT_BACKUPS, SnapshotStore
 from exactly.services.compare import compare_snapshots
+from exactly.services.sheets import SHEETS_MODE, new_sheets
 from exactly.services.snapshot import take_snapshot
 
 logger = logging.getLogger(__name__)
@@ -145,6 +146,17 @@ def _update_one(
         if not dry_run:
             catalog.update(entry.id, size=size, modified_at=modified_at, last_checked=now)
         return EntryResult(entry.id, entry.name, "unchanged", "same content as before")
+    if entry.mode == SHEETS_MODE:
+        return _update_sheets(
+            catalog,
+            entry,
+            source,
+            (size, modified_at, digest, now),
+            dry_run,
+            include_author,
+            backups_keep,
+            break_lock,
+        )
     if dry_run:
         return EntryResult(entry.id, entry.name, "would-update", "file changed")
 
@@ -179,6 +191,65 @@ def _update_one(
         return EntryResult(entry.id, entry.name, "unchanged", str(exc))
     catalog.update(entry.id, dataset=info.dataset, last_snapshot=info.seq, **seen)
     return EntryResult(entry.id, entry.name, "updated", f"snapshot #{info.seq} of '{info.dataset}'")
+
+
+def _update_sheets(
+    catalog: CatalogStore,
+    entry: CatalogEntry,
+    source: Path,
+    seen_file: tuple[int, str, str, str],
+    dry_run: bool,
+    include_author: bool,
+    backups_keep: int,
+    break_lock: bool,
+) -> EntryResult:
+    """Store the worksheets that are not versions yet (the sheets are the versions)."""
+    size, modified_at, digest, now = seen_file
+    project = Path(entry.project_path)
+    table_def = None
+    if entry.definition_path:
+        table_def = load_definition(Path(entry.definition_path)).table(entry.table_id)
+    name = entry.dataset or (table_def.id if table_def else source.stem)
+    fresh = new_sheets(project, name, source)
+    if dry_run:
+        status = "would-update" if fresh else "unchanged"
+        return EntryResult(entry.id, entry.name, status, f"{len(fresh)} new sheets")
+    stored: list[str] = []
+    for sheet in fresh:
+        try:
+            take_snapshot(
+                db_path=project,
+                file_path=source,
+                key_columns=entry.key_columns,
+                sheet=sheet,
+                dataset=name,
+                label=sheet,
+                include_author=include_author,
+                definition=table_def,
+                backups_keep=backups_keep,
+                break_lock=break_lock,
+            )
+        except DuplicateSnapshotError:
+            logger.info("Sheet '%s' has the same data as the latest version; skipped", sheet)
+        else:
+            stored.append(sheet)
+    latest = _latest_seq(project, name)
+    owner = file_owner(source) if include_author else None
+    catalog.update(
+        entry.id,
+        dataset=name,
+        size=size,
+        modified_at=modified_at,
+        sha256=digest,
+        owner=owner,
+        last_checked=now,
+        last_snapshot=latest,
+    )
+    if not stored:
+        return EntryResult(entry.id, entry.name, "unchanged", "no new sheets")
+    return EntryResult(
+        entry.id, entry.name, "updated", f"{len(stored)} new sheets: {', '.join(stored)}"
+    )
 
 
 def _latest_seq(project: Path, dataset: str) -> int | None:

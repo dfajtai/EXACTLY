@@ -29,6 +29,9 @@ class CatalogEntry:
         owner: File system owner when last seen, if known.
         last_checked: When the file was last looked at (UTC).
         last_snapshot: Number of the latest snapshot this entry produced.
+        mode: ``"file"`` (every change of the file is a version) or ``"sheets"`` (the
+            sheets of the workbook are the versions: a change adds the sheets not
+            stored yet).
     """
 
     id: int
@@ -47,6 +50,7 @@ class CatalogEntry:
     owner: str | None = None
     last_checked: str | None = None
     last_snapshot: int | None = None
+    mode: str = "file"
 
 
 @dataclass(frozen=True)

@@ -24,6 +24,7 @@ def add_entry(
     name: str | None = None,
     dataset: str | None = None,
     note: str | None = None,
+    mode: str = "file",
 ) -> CatalogEntry:
     """Register a workbook. The first ``update`` takes its first snapshot.
 
@@ -38,6 +39,7 @@ def add_entry(
         name: Display name; defaults to the file name.
         dataset: Dataset name in the project.
         note: Free text.
+        mode: ``"file"`` or ``"sheets"`` (the sheets of the workbook are the versions).
 
     Returns:
         The new entry.
@@ -65,6 +67,7 @@ def add_entry(
         key_columns=key_columns,
         dataset=dataset,
         note=note,
+        mode=mode,
     )
     with CatalogStore(catalog_path, create=True) as catalog:
         return catalog.add(entry)

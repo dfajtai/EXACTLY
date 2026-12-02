@@ -6,6 +6,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A workbook whose sheets are the versions is now followed by the catalog (entry mode
+  `sheets`): when the file changes, "Update now" and `update` store the sheets that are
+  not versions yet (a new month's tab), in date order when the sheet names are dates.
+
 ## [0.1.5] - 2026-12-02
 
 ### Added

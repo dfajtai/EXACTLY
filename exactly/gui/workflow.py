@@ -12,6 +12,7 @@ from exactly.domain.definition import TableDef
 from exactly.errors import DuplicateSnapshotError, ExactlyError, InputError, LockedError
 from exactly.infrastructure.storage import DEFAULT_BACKUPS
 from exactly.services.backups import backup_now
+from exactly.services.sheets import order_sheets
 from exactly.services.snapshot import take_snapshot
 
 DATE_FORMAT = "%Y-%m-%d"
@@ -162,45 +163,6 @@ def add_versions(
 def _name(version: Version) -> str:
     """A version as ``file.xlsx`` or ``file.xlsx > sheet``."""
     return version.path.name + (f" › {version.sheet}" if version.sheet else "")
-
-
-_SHEET_DATE_FORMATS = (
-    "%Y-%m-%d",
-    "%Y.%m.%d",
-    "%Y_%m_%d",
-    "%Y%m%d",
-    "%d.%m.%Y",
-    "%Y-%m",
-    "%Y.%m",
-    "%Y_%m",
-    "%Y%m",
-    "%m.%Y",
-    "%B %Y",
-    "%b %Y",
-    "%Y %B",
-    "%B",
-    "%b",
-)
-
-
-def sheet_date(name: str) -> datetime | None:
-    """Read a worksheet name as a date (``2024-03``, ``Mar 2024``, ``2024.03.15``), if it is one."""
-    text = name.strip().rstrip(".")
-    for fmt in _SHEET_DATE_FORMATS:
-        try:
-            return datetime.strptime(text, fmt)
-        except ValueError:
-            continue
-    return None
-
-
-def order_sheets(names: Sequence[str]) -> list[str]:
-    """Order worksheet names oldest first when all of them are dates, else keep their order."""
-    dates = [sheet_date(n) for n in names]
-    if len(names) > 1 and all(d is not None for d in dates):
-        paired = sorted(zip(dates, range(len(names)), names), key=lambda t: (t[0], t[1]))
-        return [name for _d, _i, name in paired]
-    return list(names)
 
 
 def plan_sheet_versions(path: Path, sheets: Sequence[str]) -> list[Version]:

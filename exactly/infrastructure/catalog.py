@@ -44,7 +44,8 @@ CREATE TABLE entry (
     sha256          TEXT,
     owner           TEXT,
     last_checked    TEXT,
-    last_snapshot   INTEGER
+    last_snapshot   INTEGER,
+    mode            TEXT
 );
 """
 
@@ -66,10 +67,11 @@ CREATE TABLE schema_version (version INTEGER NOT NULL);
 """
 )
 
-_COLUMNS = (
+_COLUMNS_V2 = (
     "id, name, source_path, project_path, definition_path, table_id, key_columns, dataset, "
     "enabled, note, size, modified_at, sha256, owner, last_checked, last_snapshot"
 )
+_COLUMNS = _COLUMNS_V2 + ", mode"
 
 # Fields that ``CatalogStore.update`` may change.
 _EDITABLE = frozenset(
@@ -180,7 +182,7 @@ class CatalogStore:
         with self._conn:
             cursor = self._conn.execute(
                 "INSERT INTO entry (name, source_path, project_path, definition_path, table_id, "
-                "key_columns, dataset, enabled, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "key_columns, dataset, enabled, note, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     entry.name,
                     entry.source_path,
@@ -191,6 +193,7 @@ class CatalogStore:
                     entry.dataset,
                     int(entry.enabled),
                     entry.note,
+                    entry.mode,
                 ),
             )
         return self.get(int(cursor.lastrowid or 0))
@@ -328,7 +331,7 @@ def _upgrade_from_2(self: CatalogStore) -> None:
         shutil.copy2(self.path, backup)
     except OSError as exc:
         logger.warning("Could not copy the catalog before upgrading it: %s", exc)
-    columns = ", ".join(c.strip() for c in _COLUMNS.split(","))
+    columns = ", ".join(c.strip() for c in _COLUMNS_V2.split(","))
     with self._conn:
         self._conn.execute("ALTER TABLE entry RENAME TO entry_old")
         self._conn.execute("DROP INDEX IF EXISTS entry_source_dataset")
@@ -358,4 +361,5 @@ def _to_entry(row: tuple[Any, ...]) -> CatalogEntry:
         owner=row[13],
         last_checked=row[14],
         last_snapshot=row[15],
+        mode=row[16] or "file",
     )

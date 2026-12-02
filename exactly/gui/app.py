@@ -60,6 +60,7 @@ from exactly.infrastructure.settings import load_settings, save_settings
 from exactly.services.project import rename_snapshot, save_table_definition
 from exactly.services.search import ColumnValues, SearchResult, column_values, search_snapshot
 from exactly.services.series import collect_series, numeric_columns
+from exactly.services.sheets import FILE_MODE, SHEETS_MODE
 
 logger = logging.getLogger(__name__)
 
@@ -570,7 +571,12 @@ class App:
             run_blocking(
                 self.root,
                 "Adding the workbook to the catalog",
-                lambda _progress: self.catalog.index.track(project, newest, request.dataset),
+                lambda _progress: self.catalog.index.track(
+                    project,
+                    newest,
+                    request.dataset,
+                    SHEETS_MODE if request.mode == "sheets" else FILE_MODE,
+                ),
             )
             self.catalog.refresh()
         except ExactlyError as exc:
@@ -827,9 +833,7 @@ class App:
         results = run_blocking(self.root, "Storing versions", work)
         self.project.open_project(project)
         self._remember(project)
-        # A workbook whose sheets are the versions is not followed as a whole: reading it
-        # again would only give its first sheet as a new version.
-        if request.mode != "sheets" and any(r.status is not Status.FAILED for r in results):
+        if any(r.status is not Status.FAILED for r in results):
             self._track_newest(project, request)
         stored = [r for r in results if r.status is Status.STORED]
         newest = None

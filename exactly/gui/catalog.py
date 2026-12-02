@@ -18,6 +18,7 @@ from exactly.services.projects import (
     register_project,
     set_project_note,
 )
+from exactly.services.sheets import dataset_mode
 
 
 class ProjectIndex:
@@ -62,7 +63,13 @@ class ProjectIndex:
             return []
         return [(e, state) for e, state in list_entries(self.path) if e.project_path == project]
 
-    def track(self, project: Path, source: Path, dataset: str | None = None) -> CatalogEntry | None:
+    def track(
+        self,
+        project: Path,
+        source: Path,
+        dataset: str | None = None,
+        mode: str = "file",
+    ) -> CatalogEntry | None:
         """Track a workbook so batch updates can keep the project current.
 
         The definition stored with the project's latest snapshot is exported
@@ -73,6 +80,8 @@ class ProjectIndex:
             project: An existing project.
             source: The workbook to watch.
             dataset: Dataset it belongs to; defaults to the project's only one.
+            mode: ``"sheets"`` if the sheets of the workbook are the versions (a change
+                then adds the sheets not stored yet).
 
         Returns:
             The new entry, or ``None`` if the workbook was tracked already.
@@ -95,6 +104,7 @@ class ProjectIndex:
                 definition=definition,
                 table=table.id,
                 dataset=dataset or table.id,
+                mode=mode,
             )
         except InputError as exc:
             if "already registered" in str(exc):
@@ -143,7 +153,7 @@ class ProjectIndex:
         """
         existing = self.current(str(project.resolve()), dataset)
         if existing is None:
-            entry = self.track(project, source, dataset)
+            entry = self.track(project, source, dataset, dataset_mode(project, dataset))
             if entry is None:
                 raise InputError("This workbook is already tracked for another dataset.")
             return entry

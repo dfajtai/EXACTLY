@@ -900,11 +900,17 @@ named. The add dialog has three modes (`AddRequest.mode`):
 - `sheets`: the ticked sheets of one workbook are the versions of one dataset
   (`plan_sheet_versions`: label = sheet name, ordered by the names when all are dates,
   else file order). The stored definition has no sheet; every version names its own.
-  Such a workbook is not tracked in the catalog (re-reading it would only give the first
-  sheet again); detecting new sheets is future work.
+  The catalog entry gets `mode = "sheets"`: a changed file is not read as one more
+  version (that would only give its first sheet) but `services/sheets.new_sheets` lists
+  the sheets whose name is not yet a stored `snapshot.sheet`, and each of them is stored
+  as the next version (`batch._update_sheets`). Edited old tabs are not noticed, and a
+  new tab whose data equals the latest version is skipped. `dataset_mode` tells the mode
+  of an existing dataset (the same file content stored from several sheets), which
+  "Set current..." uses.
 
 The catalog allows one entry per (workbook, dataset) (unique index on `source_path` and
-the dataset; schema version 3, upgraded from 2 by rebuilding the table), so each table
+the dataset; schema version 3 with the entry `mode` column, upgraded from 2 by rebuilding
+the table), so each table
 of a workbook is checked and updated separately.
 
 ### 15.6.3 Window layout

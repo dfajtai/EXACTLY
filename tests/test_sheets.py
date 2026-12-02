@@ -7,15 +7,9 @@ from pathlib import Path
 from openpyxl import Workbook
 
 from exactly.domain.definition import ColumnDef, ColumnRole, ColumnType, TableDef
-from exactly.gui.workflow import (
-    Status,
-    add_versions,
-    order_sheets,
-    plan_sheet_versions,
-    sheet_date,
-    summarize,
-)
+from exactly.gui.workflow import Status, add_versions, plan_sheet_versions, summarize
 from exactly.infrastructure.excel import list_sheets
+from exactly.services.sheets import order_sheets, sheet_date
 from exactly.services.snapshot import snapshot_log, take_snapshot
 
 
@@ -103,3 +97,46 @@ def test_the_sheet_is_recorded_even_when_none_was_chosen(tmp_path: Path) -> None
     path = book(tmp_path / "x.xlsx", {"Only": [["Id", "Pay"], ["1", 1]]})
     info = take_snapshot(tmp_path / "p.exactly", path, ["Id"])
     assert info.source.sheet == "Only"
+
+
+def test_a_tracked_sheets_workbook_stores_only_the_new_sheets(tmp_path: Path) -> None:
+    from exactly.gui.catalog import ProjectIndex
+    from exactly.services.sheets import dataset_mode, new_sheets
+
+    header = ["Id", "Pay"]
+    sheets: dict[str, list[list[object]]] = {
+        "2024-01": [header, ["1", 100]],
+        "2024-02": [header, ["1", 110]],
+    }
+    path = book(tmp_path / "year.xlsx", sheets)
+    project = tmp_path / "p.exactly"
+    add_versions(project, table(), "pay", plan_sheet_versions(path, list_sheets(path)))
+    assert dataset_mode(project, "pay") == "sheets"
+
+    index = ProjectIndex(tmp_path / "c.db")
+    entry = index.track(project, path, "pay", "sheets")
+    assert entry is not None and entry.mode == "sheets"
+    assert [e.mode for e, _state in index.tracked(str(project.resolve()))] == ["sheets"]
+    assert len(snapshot_log(project)[0].snapshots) == 2  # nothing new yet
+
+    sheets["2024-03"] = [header, ["1", 120]]  # the next month's tab appears
+    book(path, sheets)
+    assert new_sheets(project, "pay", path) == ["2024-03"]
+    dry = index.update()  # the whole catalog; the file changed
+    assert [r.status for r in dry] == ["updated"]
+    assert "2024-03" in dry[0].message
+    log = snapshot_log(project)[0]
+    assert [s.source.sheet for s in log.snapshots] == ["2024-01", "2024-02", "2024-03"]
+    assert [r.status for r in index.update()] == ["unchanged"]
+
+
+def test_dataset_mode_is_file_for_ordinary_datasets(tmp_path: Path) -> None:
+    from exactly.services.sheets import dataset_mode
+
+    first = book(tmp_path / "a.xlsx", {"S": [["Id", "Pay"], ["1", 1]]})
+    second = book(tmp_path / "b.xlsx", {"S": [["Id", "Pay"], ["1", 2]]})
+    project = tmp_path / "p.exactly"
+    for path in (first, second):
+        take_snapshot(project, path, ["Id"], dataset="d")
+    assert dataset_mode(project, "d") == "file"
+    assert dataset_mode(project, "missing") == "file"
