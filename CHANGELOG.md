@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-02
+
 ### Changed
 
 - The window no longer opens a console window. `build.bat` (and `dev-build.bat`) now
