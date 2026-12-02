@@ -23,6 +23,7 @@ from exactly.domain.definition import TableDef
 from exactly.domain.filters import Filter
 from exactly.domain.models import SnapshotInfo
 from exactly.errors import ExactlyError, InputError
+from exactly.gui.about import AboutDialog
 from exactly.gui.backup_dialog import BackupsDialog
 from exactly.gui.catalog import ProjectIndex
 from exactly.gui.catalog_panel import CatalogPanel
@@ -58,7 +59,7 @@ from exactly.gui.workflow import (
 )
 from exactly.infrastructure.catalog import default_catalog_path
 from exactly.infrastructure.reporting import format_text
-from exactly.infrastructure.settings import load_settings, save_settings
+from exactly.infrastructure.settings import load_settings, save_settings, settings_path
 from exactly.services.project import create_project, rename_snapshot, save_table_definition
 from exactly.services.search import ColumnValues, SearchResult, column_values, search_snapshot
 from exactly.services.series import collect_series, numeric_columns
@@ -439,12 +440,12 @@ class App:
             menu.add_command(label="(no projects yet)", state="disabled")
 
     def _about(self) -> None:
-        """Show the version and where the settings live."""
-        messagebox.showinfo(
-            TITLE,
-            f"EXACTLY {display_version()}\n"
-            "EXcel Archiving and Change Tracking Log for Years\n\n"
-            f"Catalog: {self.catalog.index.path}",
+        """Show the About window."""
+        AboutDialog(
+            self.root,
+            self.catalog.index.path,
+            settings_path(),
+            lambda: show_text(self.root, "Quick start", QUICK_START),
         )
 
     @staticmethod

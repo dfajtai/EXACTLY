@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 
 MODULES = [
+    "exactly.gui.about",
     "exactly.gui.app",
     "exactly.gui.backup_dialog",
     "exactly.gui.catalog_panel",
