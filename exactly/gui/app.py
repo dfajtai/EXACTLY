@@ -299,6 +299,9 @@ class App:
         ttk.Button(bar, text="Set current…", command=guarded(self.set_current)).pack(
             side="right", padx=6
         )
+        ttk.Button(bar, text="Stop tracking…", command=guarded(self.stop_tracking)).pack(
+            side="right"
+        )
         cur = ttk.Frame(parent)
         cur.pack(fill="x", pady=(8, 4))
         ttk.Label(cur, text="Current workbook", style="Bold.TLabel").pack(side="left")
@@ -390,6 +393,9 @@ class App:
         project.add_command(label="Export definition…", command=guarded(self.export_definition))
         project.add_separator()
         project.add_command(label="Set current workbook…", command=guarded(self.set_current))
+        project.add_command(
+            label="Stop tracking current workbook…", command=guarded(self.stop_tracking)
+        )
         project.add_command(
             label="Update from current workbook", command=guarded(self.update_current)
         )
@@ -1186,6 +1192,33 @@ class App:
         self.project.open_project(project)
         self._refresh_list()
         self._say(f"'{source.name}' is now the current workbook of '{dataset}'.")
+
+    def stop_tracking(self) -> None:
+        """Stop following the current workbook of the selected dataset (after asking).
+
+        Only the tracking ends: the workbook, the stored versions and the project stay.
+        """
+        project = self.project.path
+        dataset = self._current_dataset()
+        found = (
+            self.catalog.index.current(str(project.resolve()), dataset)
+            if project and dataset
+            else None
+        )
+        if project is None or dataset is None or found is None:
+            raise InputError("There is no current workbook to stop tracking.")
+        entry = found[0]
+        question = (
+            f"Stop tracking '{Path(entry.source_path).name}' for '{dataset}'?\n\n"
+            "The file and the stored versions stay; only the following ends. "
+            "You can set a current workbook again later."
+        )
+        if not messagebox.askyesno(TITLE, question, default="no"):
+            return
+        self.catalog.index.untrack(entry.id)
+        self.catalog.refresh()
+        self._refresh_current()
+        self._say(f"Stopped tracking '{Path(entry.source_path).name}' for '{dataset}'.")
 
     def update_current(self) -> None:
         """Store the current workbook as a new version if it has changed."""

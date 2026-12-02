@@ -208,3 +208,23 @@ def test_dataset_names_and_suggestions_from_file_names() -> None:
     assert suggest_dataset(Path("orders_2024-01.xlsx"), latest) is None  # another table
     assert suggest_dataset(Path("stock.xlsx"), {"stock": "x.xlsx"}) == "stock"  # by name
     assert suggest_dataset(Path("ab.xlsx"), {"ac": "ac_1.xlsx"}) is None  # too short to tell
+
+
+def test_stopping_the_tracking_leaves_the_versions_alone(tmp_path: Path) -> None:
+    from exactly.gui.catalog import ProjectIndex
+
+    path = book(tmp_path / "w.xlsx", {"S": [["Id", "Pay"], ["1", 1]]})
+    project = tmp_path / "p.exactly"
+    add_versions(project, table(), "d", plan_sheet_versions(path, ["S"]))
+    index = ProjectIndex(tmp_path / "c.db")
+    entry = index.track(project, path, "d")
+    assert entry is not None
+    assert index.current(str(project.resolve()), "d") is not None
+
+    index.untrack(entry.id)
+
+    assert index.current(str(project.resolve()), "d") is None
+    assert path.is_file()
+    assert [len(log.snapshots) for log in snapshot_log(project)] == [1]
+    # and it can be set again afterwards
+    assert index.track(project, path, "d") is not None

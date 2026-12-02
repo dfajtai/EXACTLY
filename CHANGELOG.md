@@ -24,6 +24,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The Versions page can stop following the current workbook: "Stop tracking..." next to
+  "Set current..." (and Project > Stop tracking current workbook...). It asks first, names the
+  dataset and file, and only ends the tracking: the file and the stored versions stay.
 - Columns computed by formulas are marked. The program still compares the values Excel
   stored (the results), but a column whose cells are formulas gets a ƒ in the definition
   editor and in the changes view, and the text and HTML reports list them ("Computed by
