@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-02
+
 ### Added
 
 - Several sheets in one workbook. "Add versions" offers three ways when the workbook has
