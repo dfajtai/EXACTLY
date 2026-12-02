@@ -23,7 +23,7 @@ EXACTLY keeps every saved copy of an Excel table as a version and shows what cha
 4. Analyse
    Search finds rows of a version that match a filter. Chart draws a numeric column over the versions, one curve per key (for example per person).
 
-Also: Catalog lists your projects and the workbooks they follow; Log shows what the program did (useful when something goes wrong); Project > Backups restores earlier copies of the project file.
+Also: Catalog (the home page) lists your projects and the workbooks they follow; Delete (or the right mouse button) removes a project from the list or stops tracking a workbook, after asking; Log shows what the program did (useful when something goes wrong); Project > Backups restores earlier copies of the project file.
 
 The project is one file (.exactly). Nothing is changed in your workbooks.
 """

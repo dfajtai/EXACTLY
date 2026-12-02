@@ -76,11 +76,11 @@ _START = (
 )
 ALL_DATASETS = "All datasets"
 SECTIONS = [
+    ("catalog", "Catalog"),
     ("versions", "Versions"),
     ("changes", "Changes"),
     ("search", "Search"),
     ("chart", "Chart"),
-    ("catalog", "Catalog"),
     ("log", "Log"),
 ]
 PAGES = [
@@ -109,8 +109,8 @@ PAGES = [
     (
         "catalog",
         "Catalog",
-        "All your projects, and the workbooks each one follows. Check them all at once and "
-        "store a new version for every workbook that changed.",
+        "Your projects, and the workbooks each one follows. Open a project to work in it, or "
+        "check them all at once and store a new version for every workbook that changed.",
     ),
     (
         "log",
@@ -195,7 +195,7 @@ class App:
         self.log_panel = LogPanel(self.pages["log"].body, self.log_buffer)
         self._build_menu()
         self._refresh_list()
-        self.show_page("versions")
+        self.show_page("catalog")
         root.bind("<Control-n>", lambda _e: guarded(self.new_project)())
         root.bind("<Control-o>", lambda _e: guarded(self.open_project)())
         root.bind("<Control-a>", lambda _e: guarded(self.add_versions)())
@@ -472,7 +472,7 @@ class App:
             "changes": self._enter_changes,
             "search": self._enter_search,
             "chart": self._enter_chart,
-            "catalog": self.catalog.refresh,
+            "catalog": self._enter_catalog,
         }.get(key)
         if enter is not None:
             guarded(enter)()
@@ -502,6 +502,27 @@ class App:
             return None
         self.pages[page].show_body()
         return project, dataset, infos
+
+    def _enter_catalog(self) -> None:
+        """The home page: the projects, or a welcome when there is none yet."""
+        try:
+            known = self.catalog.index.summaries()
+        except ExactlyError as exc:
+            logger.warning("Could not read the catalog: %s", exc)
+            known = []
+        if not known and self.project.path is None:
+            self.pages["catalog"].show_empty(
+                _START,
+                [
+                    ("New project…", guarded(self.new_project)),
+                    ("Add versions…", guarded(self.add_versions)),
+                    ("Open project…", guarded(self.open_project)),
+                    ("Find projects in folder…", guarded(self.catalog.add_folder)),
+                ],
+            )
+            return
+        self.pages["catalog"].show_body()
+        self.catalog.refresh()
 
     def _enter_changes(self) -> None:
         """Fill the Changes page: the chosen pair, else the newest against the one before."""

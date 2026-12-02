@@ -98,10 +98,32 @@ class CatalogPanel:
         scroll.pack(side="right", fill="y")
         return tree
 
+    def _context_menu(
+        self, tree: ttk.Treeview, items: tuple[tuple[str, Callable[[], None]], ...]
+    ) -> None:
+        """Open a menu with the actions of a list on the right mouse button."""
+        menu = tk.Menu(tree, tearoff=False)
+        for text, action in items:
+            menu.add_command(label=text, command=guarded(action))
+
+        def popup(event: tk.Event) -> None:  # type: ignore[type-arg]
+            row = tree.identify_row(event.y)
+            if row and row not in tree.selection():
+                tree.selection_set(row)
+            if row:
+                try:
+                    menu.tk_popup(event.x_root, event.y_root)
+                finally:
+                    menu.grab_release()
+
+        tree.bind("<Button-3>", popup)
+
     def _build_projects(self, parent: tk.Misc) -> ttk.Frame:
         """The list of projects with its buttons."""
         box = ttk.Frame(parent)
         ttk.Label(box, text="Projects", style="Title.TLabel").pack(anchor="w")
+        buttons = ttk.Frame(box)  # packed before the list so it is never cut off
+        buttons.pack(side="bottom", fill="x", pady=(6, 0))
         self.projects_tree = self._tree(
             box,
             (
@@ -120,12 +142,19 @@ class CatalogPanel:
             self.projects_tree.tag_configure(tag, background=colour)
         self.projects_tree.bind("<<TreeviewSelect>>", lambda _e: self._show_tracked())
         self.projects_tree.bind("<Double-1>", lambda _e: guarded(self.open_selected)())
-        buttons = ttk.Frame(box)
-        buttons.pack(fill="x", pady=(6, 0))
+        self.projects_tree.bind("<Delete>", lambda _e: guarded(self.forget)())
+        self._context_menu(
+            self.projects_tree,
+            (
+                ("Open project", self.open_selected),
+                ("Note…", self.edit_note),
+                ("Remove from list…", self.forget),
+            ),
+        )
         for text, action in (
             ("Open project", self.open_selected),
             ("Note…", self.edit_note),
-            ("Remove from list", self.forget),
+            ("Remove from list…", self.forget),
         ):
             ttk.Button(buttons, text=text, command=guarded(action)).pack(side="left", padx=(0, 6))
         return box
@@ -135,6 +164,14 @@ class CatalogPanel:
         box = ttk.Frame(parent, padding=(0, 10, 0, 0))
         self.tracked_title = ttk.Label(box, text="Tracked workbooks", style="Title.TLabel")
         self.tracked_title.pack(anchor="w")
+        ttk.Label(
+            box,
+            text="yellow: changed since the last update · blue: not stored yet · "
+            "red: file missing · grey: switched off",
+            style="Muted.TLabel",
+        ).pack(side="bottom", anchor="w", pady=(4, 0))
+        buttons = ttk.Frame(box)  # packed before the list so it is never cut off
+        buttons.pack(side="bottom", fill="x", pady=(6, 0))
         self.tracked_tree = self._tree(
             box,
             (
@@ -152,23 +189,24 @@ class CatalogPanel:
         for tag, colour in _TRACKED_COLOURS.items():
             self.tracked_tree.tag_configure(tag, background=colour)
         self.tracked_tree.tag_configure("disabled", foreground="#9ca3af")
-        buttons = ttk.Frame(box)
-        buttons.pack(fill="x", pady=(6, 0))
+        self.tracked_tree.bind("<Delete>", lambda _e: guarded(self.untrack)())
+        self._context_menu(
+            self.tracked_tree,
+            (
+                ("Check and update", lambda: self.update_all(selected_project=True)),
+                ("Enable / disable", self.toggle),
+                ("Stop tracking…", self.untrack),
+            ),
+        )
         for text, action in (
             ("Track workbook…", self.track),
             ("Track another sheet…", self.track_sheets),
             ("Check and update", lambda: self.update_all(selected_project=True)),
             ("Make reports…", self.reports),
             ("Enable / disable", self.toggle),
-            ("Stop tracking", self.untrack),
+            ("Stop tracking…", self.untrack),
         ):
             ttk.Button(buttons, text=text, command=guarded(action)).pack(side="left", padx=(0, 6))
-        ttk.Label(
-            box,
-            text="yellow: changed since the last update · blue: not stored yet · "
-            "red: file missing · grey: switched off",
-            style="Muted.TLabel",
-        ).pack(anchor="w", pady=(4, 0))
         return box
 
     # --- lists -------------------------------------------------------------

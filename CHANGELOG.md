@@ -22,6 +22,15 @@ versioning follows [Semantic Versioning](https://semver.org/).
   not); a new name drops a trailing date (`hr_2024-01.xlsx` becomes `hr`). Before, the
   last existing dataset was the default, which could mix two different tables.
 
+### Changed
+
+- The Catalog is the first section of the side bar and the page the program opens with
+  (Ctrl+1); with no project yet it shows a welcome with New project, Add versions, Open
+  project and Find projects in folder. The other sections move down by one (Ctrl+2 to Ctrl+6).
+- Catalog: removing is easier to find: Delete or the right mouse button on a project ("Remove
+  from list...") or on a tracked workbook ("Stop tracking..."), with the same question as the
+  buttons. The buttons below the two lists are no longer cut off when the window is small.
+
 ### Added
 
 - The Versions page can stop following the current workbook: "Stop tracking..." next to

@@ -114,7 +114,8 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
 - `scripts\windows\try-big.bat [ROWS]` writes two large sample workbooks and opens
   the window, to try big tables.
 - `exactly gui` opens the window (screenshots in `docs/screenshots`). A side bar switches
-  between *Versions*, *Changes*, *Search*, *Chart*, *Catalog* and *Log*; the menu bar has
+  between *Catalog* (the home page: your projects), *Versions*, *Changes*, *Search*, *Chart* and
+  *Log*; the menu bar has
   the rest (File, Project, View, Help > Quick start). "Add versions..." takes any number
   of saved copies of a workbook, orders them by the date they were saved (the date is
   the default label), lets you check the column meanings once (the key column is
