@@ -8,6 +8,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- File > New project... (Ctrl+N): creates an empty project file and opens it. An empty
+  project is allowed (it lists no versions; `exactly log` still reports that there is nothing).
 - A workbook whose sheets are the versions is now followed by the catalog (entry mode
   `sheets`): when the file changes, "Update now" and `update` store the sheets that are
   not versions yet (a new month's tab), in date order when the sheet names are dates.

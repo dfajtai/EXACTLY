@@ -19,6 +19,23 @@ from exactly.infrastructure.storage import DEFAULT_BACKUPS, SnapshotStore, compa
 logger = logging.getLogger(__name__)
 
 
+def create_project(db_path: Path) -> None:
+    """Create an empty project file, ready for its first versions.
+
+    Raises:
+        InputError: If a file with that name exists already (it is never overwritten).
+        StorageError: If the file cannot be created.
+    """
+    if db_path.exists():
+        raise InputError(
+            f"'{db_path.name}' exists already. Open it, or choose another name for the new project."
+        )
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with SnapshotStore(db_path, create=True):
+        pass
+    logger.info("Created project %s", db_path)
+
+
 def compact_project(
     db_path: Path, backups_keep: int = DEFAULT_BACKUPS, break_lock: bool = False
 ) -> tuple[int, int]:

@@ -153,12 +153,16 @@ def take_snapshot(
     return info
 
 
-def snapshot_log(db_path: Path, dataset: str | None = None) -> list[DatasetLog]:
+def snapshot_log(
+    db_path: Path, dataset: str | None = None, allow_empty: bool = False
+) -> list[DatasetLog]:
     """List datasets with their snapshots.
 
     Args:
         db_path: An existing snapshot database.
         dataset: Only this dataset. If ``None``, list every dataset.
+        allow_empty: Return an empty list for a project without snapshots instead of
+            raising an error (a freshly created project).
 
     Returns:
         One entry per dataset, sorted by name.
@@ -170,6 +174,8 @@ def snapshot_log(db_path: Path, dataset: str | None = None) -> list[DatasetLog]:
     with SnapshotStore(db_path) as store:
         names = [store.resolve_dataset(dataset)] if dataset else store.dataset_names()
         if not names:
+            if allow_empty:
+                return []
             raise InputError("The database has no snapshots yet.")
         logs = []
         for name in names:

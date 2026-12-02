@@ -161,3 +161,34 @@ def test_sheets_of_a_tracked_workbook_and_the_ones_left_to_track(tmp_path: Path)
     other = index.track(project, path, "co / Orders")
     assert other is not None and index.sheet_of(other) == "Orders"
     assert index.untracked_sheets(entry) == ["Misc"]
+
+
+def test_a_new_project_is_empty_but_usable(tmp_path: Path) -> None:
+    import pytest
+
+    from exactly.errors import InputError
+    from exactly.gui.project import ProjectView
+    from exactly.services.project import create_project
+    from exactly.services.projects import list_projects, register_project
+
+    path = tmp_path / "new.exactly"
+    create_project(path)
+    assert path.is_file()
+    with pytest.raises(InputError, match="exists already"):
+        create_project(path)  # never overwritten
+    with pytest.raises(InputError, match="no snapshots"):
+        snapshot_log(path)  # the command line still says so
+    assert snapshot_log(path, allow_empty=True) == []
+
+    view = ProjectView()
+    view.open_project(path)
+    assert view.datasets() == [] and view.snapshots() == []
+
+    register_project(tmp_path / "c.db", path)
+    summary = list_projects(tmp_path / "c.db")[0]
+    assert (summary.status, summary.versions, summary.datasets) == ("ok", 0, ())
+
+    # the first versions can be added to it afterwards
+    book_path = book(tmp_path / "w.xlsx", {"S": [["Id", "Pay"], ["1", 1]]})
+    add_versions(path, table(), "d", plan_sheet_versions(book_path, ["S"]))
+    assert [log.name for log in snapshot_log(path)] == ["d"]

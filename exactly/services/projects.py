@@ -86,7 +86,7 @@ def _summarize(record: ProjectRecord) -> ProjectSummary:
     if not path.is_file():
         return ProjectSummary(record, "missing")
     try:
-        logs = snapshot_log(path)
+        logs = snapshot_log(path, allow_empty=True)
     except ExactlyError as exc:
         logger.debug("Cannot read project %s: %s", path, exc)
         return ProjectSummary(record, "unreadable")

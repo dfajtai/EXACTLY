@@ -26,10 +26,10 @@ class ProjectView:
         """Open a project and list its datasets.
 
         Raises:
-            InputError: If the file does not exist or holds no snapshots.
+            InputError: If the file does not exist.
             StorageError: If it is not a usable project.
         """
-        logs = snapshot_log(path)
+        logs = snapshot_log(path, allow_empty=True)
         self.path = path
         self.logs = logs
 

@@ -59,7 +59,7 @@ from exactly.gui.workflow import (
 from exactly.infrastructure.catalog import default_catalog_path
 from exactly.infrastructure.reporting import format_text
 from exactly.infrastructure.settings import load_settings, save_settings
-from exactly.services.project import rename_snapshot, save_table_definition
+from exactly.services.project import create_project, rename_snapshot, save_table_definition
 from exactly.services.search import ColumnValues, SearchResult, column_values, search_snapshot
 from exactly.services.series import collect_series, numeric_columns
 from exactly.services.sheets import FILE_MODE, SHEETS_MODE
@@ -69,9 +69,9 @@ logger = logging.getLogger(__name__)
 _POLL_MILLISECONDS = 5000
 _PROJECTS = [("EXACTLY projects", "*.exactly"), ("All files", "*.*")]
 _START = (
-    "Welcome. Start with 'Add versions…': choose the saved copies of your workbook. "
-    "They are ordered by date and stored as versions, so you can see what changed "
-    "from one to the next. Already have a project? Open it."
+    "Welcome. A project is one file that keeps every version of your tables. "
+    "Create a new project, or open one you have. You can also go straight to "
+    "'Add versions…': the program asks where to save the project."
 )
 SECTIONS = [
     ("versions", "Versions"),
@@ -194,6 +194,7 @@ class App:
         self._build_menu()
         self._refresh_list()
         self.show_page("versions")
+        root.bind("<Control-n>", lambda _e: guarded(self.new_project)())
         root.bind("<Control-o>", lambda _e: guarded(self.open_project)())
         root.bind("<Control-a>", lambda _e: guarded(self.add_versions)())
         root.bind("<Control-s>", lambda _e: guarded(self.save)())
@@ -351,6 +352,9 @@ class App:
         root = self.root
         bar = tk.Menu(root)
         files = tk.Menu(bar, tearoff=False)
+        files.add_command(
+            label="New project…", accelerator="Ctrl+N", command=guarded(self.new_project)
+        )
         files.add_command(
             label="Open project…", accelerator="Ctrl+O", command=guarded(self.open_project)
         )
@@ -558,6 +562,31 @@ class App:
 
     # --- projects ----------------------------------------------------------
 
+    def new_project(self) -> None:
+        """Create an empty project file and open it, ready for the first versions."""
+        if self._pending and not messagebox.askyesno(
+            TITLE, "The definition was changed and is not saved. Leave it and start a new project?"
+        ):
+            return
+        chosen = filedialog.asksaveasfilename(
+            title="New project: where should it be saved?",
+            defaultextension=".exactly",
+            filetypes=_PROJECTS,
+            initialfile="project.exactly",
+            confirmoverwrite=False,
+        )
+        if not chosen:
+            return
+        path = Path(chosen)
+        create_project(path)
+        self._pending.clear()
+        self._update_saved()
+        self.project.open_project(path)
+        self._remember(path)
+        self._refresh_list()
+        self.show_page("versions")
+        self._say(f"Created {path.name}. Add the first versions.")
+
     def open_project(self, path: Path | None = None) -> None:
         """Ask for a project file (unless given) and list its versions."""
         if path is None:
@@ -662,13 +691,21 @@ class App:
             self.tree.selection_set(str(target))
             self.tree.see(str(target))
         else:
-            self.pages["versions"].show_empty(
-                _START,
-                [
-                    ("Add versions…", guarded(self.add_versions)),
-                    ("Open project…", guarded(self.open_project)),
-                ],
-            )
+            if path is None:
+                self.pages["versions"].show_empty(
+                    _START,
+                    [
+                        ("New project…", guarded(self.new_project)),
+                        ("Add versions…", guarded(self.add_versions)),
+                        ("Open project…", guarded(self.open_project)),
+                    ],
+                )
+            else:
+                self.pages["versions"].show_empty(
+                    f"{path.name} is empty. Add the first versions: the saved copies of "
+                    "your workbook, oldest to newest.",
+                    [("Add versions…", guarded(self.add_versions))],
+                )
         self._refresh_current()
 
     def _chosen_project(self, first_file: Path) -> Path:
