@@ -135,6 +135,30 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
   full log. Run `exactly COMMAND --help` for all options.
 
+## Screenshots
+
+Made from small invented tables (a staff list over four months, an orders list with a
+formula column) by `scripts/make_screenshots.py`.
+
+| | |
+| --- | --- |
+| ![Welcome](docs/screenshots/01-welcome.png) | ![Versions](docs/screenshots/02-versions.png) |
+| Welcome: nothing is open yet, so only the Catalog and Log pages are active | Versions of a dataset |
+| ![Changes](docs/screenshots/03-changes.png) | ![Changes, filtered](docs/screenshots/04-changes-filtered.png) |
+| Changes between two versions, a row opened | The same, narrowed by a filter |
+| ![Search](docs/screenshots/05-search.png) | ![Chart](docs/screenshots/06-chart.png) |
+| Search in one version | A column over the versions, one curve per key |
+| ![Catalog](docs/screenshots/07-catalog.png) | ![Log](docs/screenshots/08-log.png) |
+| The catalog: projects and tracked workbooks | The log |
+| ![Filter](docs/screenshots/09-filter.png) | ![Pick values](docs/screenshots/10-pick-values.png) |
+| The row filter: conditions, NOT, AND / OR, ranges | Choosing values from a list |
+| ![Add versions](docs/screenshots/12-add-versions.png) | ![Columns](docs/screenshots/15-definition.png) |
+| Adding versions of a workbook | What each column means |
+| ![Formula columns](docs/screenshots/14-formula-columns.png) | ![Open project](docs/screenshots/16-open-project.png) |
+| Columns computed by formulas are marked (ƒ) | Open project: the projects the catalog knows |
+| ![Quick start](docs/screenshots/11-quick-start.png) | ![About](docs/screenshots/13-about.png) |
+| Quick start | About |
+
 ## Development setup
 
 ```text
@@ -166,6 +190,10 @@ instead of one exe, `dist-dev\exactly.dist\exactly.exe` and
 Check the result with `scripts\windows\smoke_test.bat` (finds `dist\exactly.exe` or the dev build), also on
 the target machine. See [ARCHITECTURE.md](ARCHITECTURE.md#packaging) for
 details and for what is still unverified on Windows 7.
+
+The screenshots in `docs/screenshots` are made by `scripts/make_screenshots.py` (needs tkinter,
+Pillow, openpyxl, ImageMagick's `import` and an X display; only the program's own windows are
+captured, on a black background).
 
 The icon is drawn by `scripts/make_icon.py` (needs Pillow) into `assets/` and
 `exactly/gui/icon_data.py`.

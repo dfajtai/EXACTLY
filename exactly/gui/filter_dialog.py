@@ -77,7 +77,7 @@ class FilterDialog:
         win = tk.Toplevel(parent)
         self.window = win
         win.title(f"{TITLE}: filter rows")
-        fit(win, 900, 420)
+        fit(win, 980, 420)
         win.minsize(720, 300)
         body = ttk.Frame(win, padding=14)
         body.pack(fill="both", expand=True)
@@ -295,9 +295,7 @@ class _Row:
             ttk.Entry(frame, textvariable=self.low_var, width=12).pack(side="left", padx=(4, 10))
             ttk.Label(frame, text="max").pack(side="left")
             ttk.Entry(frame, textvariable=self.high_var, width=12).pack(side="left", padx=4)
-            ttk.Label(
-                frame, text="(both included, either may stay empty)", style="Muted.TLabel"
-            ).pack(side="left", padx=6)
+            ttk.Label(frame, text="(both included)", style="Muted.TLabel").pack(side="left", padx=6)
         elif op is not Op.EMPTY:
             ttk.Entry(frame, textvariable=self.text_var).pack(side="left", fill="x", expand=True)
 

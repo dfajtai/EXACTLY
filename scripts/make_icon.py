@@ -81,8 +81,11 @@ def draw_master() -> Image.Image:
         draw.line([(left, y), (right, y)], fill=grid, width=12)
     # a strike through the removed cell and a plus in the added one
     x0, y0 = left + inset, top + 3 * ch + inset
-    draw.line([(x0 + 30, y0 + ch / 2 - inset), (x0 + cw - 2 * inset - 30, y0 + ch / 2 - inset)],
-              fill=(127, 29, 29, 255), width=22)
+    draw.line(
+        [(x0 + 30, y0 + ch / 2 - inset), (x0 + cw - 2 * inset - 30, y0 + ch / 2 - inset)],
+        fill=(127, 29, 29, 255),
+        width=22,
+    )
     cx, cy = left + 2 * cw + cw / 2, top + 2 * ch + ch / 2
     draw.line([(cx - 38, cy), (cx + 38, cy)], fill=(6, 78, 59, 255), width=22)
     draw.line([(cx, cy - 38), (cx, cy + 38)], fill=(6, 78, 59, 255), width=22)
@@ -126,7 +129,7 @@ def main() -> None:
     for size in EMBED_SIZES:
         data = base64.b64encode(png_bytes(render(master, size))).decode("ascii")
         lines.append(f"    {size}: (")
-        lines.extend(f'        "{data[i:i + 88]}"' for i in range(0, len(data), 88))
+        lines.extend(f'        "{data[i : i + 88]}"' for i in range(0, len(data), 88))
         lines.append("    ),")
     lines.append("}")
     target = ROOT / "exactly" / "gui" / "icon_data.py"
