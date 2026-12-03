@@ -12,7 +12,7 @@ import importlib
 import subprocess
 from pathlib import Path
 
-__version__ = "0.1.6"
+__version__ = "0.1.7"
 
 
 def commit_id() -> str | None:

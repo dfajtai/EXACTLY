@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-03
+
 ### Added
 
 - Row names: columns of a definition can be marked "part of the row name" (JSON: `label` on the
