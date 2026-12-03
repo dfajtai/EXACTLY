@@ -582,7 +582,7 @@ class AddVersionsDialog:
         box = ttk.LabelFrame(body, text=" This workbook has several sheets ", padding=10)
         box.pack(fill="x", pady=(12, 0))
         left = ttk.Frame(box)
-        left.pack(side="left", fill="x", expand=True)
+        left.pack(side="left", fill="y")
         row = ttk.Frame(left)
         row.pack(fill="x")
         ttk.Radiobutton(
@@ -622,17 +622,19 @@ class AddVersionsDialog:
             text="'One table' is the usual way: each file is one version. '(as before)' reads "
             "the sheet named in the definition, else the first.",
             style="Muted.TLabel",
+            wraplength=420,
+            justify="left",
         ).pack(anchor="w", pady=(8, 0))
         right = ttk.Frame(box)
-        right.pack(side="left", padx=(16, 0))
+        right.pack(side="left", fill="both", expand=True, padx=(20, 0))
         ttk.Label(right, text="Sheets (Ctrl or Shift: several)").pack(anchor="w")
         holder = ttk.Frame(right)
-        holder.pack(fill="x")
+        holder.pack(fill="both", expand=True)
         listbox = tk.Listbox(
             holder,
             selectmode="extended",
             exportselection=False,
-            height=min(len(self._sheet_names), 5),
+            height=max(5, min(len(self._sheet_names), 8)),
             background="#ffffff",
             foreground="#111827",
             selectbackground="#2563eb",
@@ -642,7 +644,7 @@ class AddVersionsDialog:
         )
         scroll = ttk.Scrollbar(holder, orient="vertical", command=listbox.yview)
         listbox.configure(yscrollcommand=scroll.set)
-        listbox.pack(side="left", fill="x", expand=True)
+        listbox.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
         for name in self._sheet_names:
             listbox.insert("end", name)

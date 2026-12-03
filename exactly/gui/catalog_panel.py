@@ -34,6 +34,7 @@ class CatalogPanel:
         open_project: Callable[[Path], None],
         add_sheets: Callable[[CatalogEntry], None] | None = None,
         purge: Callable[[CatalogEntry], None] | None = None,
+        stored: Callable[[], None] | None = None,
     ) -> None:
         """Build the tab.
 
@@ -44,6 +45,8 @@ class CatalogPanel:
             open_project: Called with a project path to show it in the versions tab.
             add_sheets: Called with a tracked entry to track more sheets of its workbook.
             purge: Called with a tracked entry to delete its dataset's versions from the project.
+            stored: Called after "Check and update" ran, so an open project can show the
+                versions that were stored.
         """
         self.parent = parent
         self.index = index
@@ -51,6 +54,7 @@ class CatalogPanel:
         self._open_project = open_project
         self._add_sheets = add_sheets
         self._purge = purge
+        self._stored = stored
         self._projects: list[ProjectSummary] = []
         self._tracked: list[CatalogEntry] = []
 
@@ -132,7 +136,7 @@ class CatalogPanel:
             (
                 ("project", "Project", 170),
                 ("datasets", "Datasets", 140),
-                ("versions", "Versions", 70),
+                ("versions", "Versions", 84),
                 ("latest", "Latest file", 130),
                 ("opened", "Last used", 130),
                 ("note", "Note", 150),
@@ -183,7 +187,7 @@ class CatalogPanel:
                 ("sheet", "Sheet", 100),
                 ("status", "Status", 80),
                 ("path", "File", 280),
-                ("last", "Last #", 60),
+                ("last", "Last #", 72),
                 ("checked", "Checked", 130),
                 ("note", "Note", 150),
             ),
@@ -202,16 +206,20 @@ class CatalogPanel:
                 ("Unfollow and delete versions…", self.unfollow_and_delete),
             ),
         )
-        for text, action in (
-            ("Track workbook…", self.track),
-            ("Track another sheet…", self.track_sheets),
-            ("Check and update", lambda: self.update_all(selected_project=True)),
-            ("Make reports…", self.reports),
-            ("Enable / disable", self.toggle),
-            ("Stop tracking…", self.untrack),
-            ("Unfollow and delete…", self.unfollow_and_delete),
+        first = ttk.Frame(buttons)
+        first.pack(fill="x")
+        second = ttk.Frame(buttons)
+        second.pack(fill="x", pady=(6, 0))
+        for row, text, action in (
+            (first, "Track workbook…", self.track),
+            (first, "Track another sheet…", self.track_sheets),
+            (first, "Check and update", lambda: self.update_all(selected_project=True)),
+            (first, "Make reports…", self.reports),
+            (second, "Enable / disable", self.toggle),
+            (second, "Stop tracking…", self.untrack),
+            (second, "Unfollow and delete…", self.unfollow_and_delete),
         ):
-            ttk.Button(buttons, text=text, command=guarded(action)).pack(side="left", padx=(0, 6))
+            ttk.Button(row, text=text, command=guarded(action)).pack(side="left", padx=(0, 6))
         return box
 
     # --- lists -------------------------------------------------------------
@@ -248,6 +256,8 @@ class CatalogPanel:
             )
             if row.record.path == selected:
                 tree.selection_set(str(number))
+        if selected is None and self._projects:
+            tree.selection_set("0")  # the most recently used project: its workbooks show below
         self._show_tracked()
 
     def _selected_path(self) -> str | None:
@@ -397,6 +407,8 @@ class CatalogPanel:
             self.parent, "Checking and updating", lambda _p: self.index.update(ids)
         )
         self.refresh()
+        if self._stored is not None:
+            self._stored()
         self._summary(results)
         updated = sum(1 for r in results if r.status == "updated")
         self._say(f"Updated {updated} of {len(results)} tracked workbooks.")

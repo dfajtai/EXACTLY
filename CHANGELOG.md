@@ -6,6 +6,25 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Two tutorials with screenshots (`docs/tutorial-staff-list.md`, `docs/tutorial-monthly-sheets.md`);
+  `scripts/make_screenshots.py` now walks through them in the real window, and every picture has
+  the same title bar and margin on a black background. The old numbered pictures are gone.
+
+### Changed
+
+- Add versions: the list of sheets is as tall as its frame and wide, so many sheets can be seen.
+- Catalog: the buttons of the tracked workbooks are in two rows (the last one was cut off),
+  some column titles are wider, and the most recently used project is selected so its workbooks show.
+- "Check and update" stores the day the file was saved as the label of the new version (as "Add
+  versions" does).
+
+### Fixed
+
+- After "Check and update" in the Catalog, the Versions page of the open project showed the old
+  versions until the project was opened again.
+
 ## [0.1.7] - 2026-12-03
 
 ### Added

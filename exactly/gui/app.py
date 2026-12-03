@@ -210,6 +210,7 @@ class App:
             self._show_project,
             self.track_more_sheets,
             self.unfollow_entry_and_delete,
+            self._reload_project,
         )
         self.log_panel = LogPanel(self.pages["log"].body, self.log_buffer)
         self._build_menu()
@@ -422,7 +423,7 @@ class App:
         ).pack(side="left", padx=6)
         ttk.Label(
             buttons,
-            text="Double-click a version to see what changed in it.",
+            text="Double-click: show changes",
             style="Muted.TLabel",
         ).pack(side="left", padx=12)
 
@@ -819,6 +820,14 @@ class App:
         except ExactlyError as exc:
             logger.warning("Could not update the catalog: %s", exc)
             self._say(f"Catalog not updated: {exc}")
+
+    def _reload_project(self) -> None:
+        """Read the open project again (versions were stored by the catalog)."""
+        path = self.project.path
+        if path is None or not path.is_file():
+            return
+        self.project.open_project(path)
+        self._refresh_list()
 
     def _refresh_list(self, select: tuple[str, int] | None = None) -> None:
         """Show the project's versions; optionally select one."""

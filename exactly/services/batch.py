@@ -176,6 +176,7 @@ def _update_one(
             file_path=source,
             key_columns=entry.key_columns,
             dataset=entry.dataset,
+            label=_saved_day(source),
             include_author=include_author,
             definition=table_def,
             backups_keep=backups_keep,
@@ -191,6 +192,14 @@ def _update_one(
         return EntryResult(entry.id, entry.name, "unchanged", str(exc))
     catalog.update(entry.id, dataset=info.dataset, last_snapshot=info.seq, **seen)
     return EntryResult(entry.id, entry.name, "updated", f"snapshot #{info.seq} of '{info.dataset}'")
+
+
+def _saved_day(source: Path) -> str | None:
+    """The day the workbook was saved, as the label of its new version (like "Add versions")."""
+    try:
+        return datetime.fromtimestamp(source.stat().st_mtime).strftime("%Y-%m-%d")
+    except OSError:
+        return None
 
 
 def _update_sheets(

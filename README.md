@@ -138,31 +138,19 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
 - Add `-v` for progress messages, `-vv` for debugging, `--log-file PATH` for a
   full log. Run `exactly COMMAND --help` for all options.
 
-## Screenshots
+## Tutorials
 
-Made from small invented tables (a staff list over four months, an orders list with a
-formula column) by `scripts/make_screenshots.py`.
+Two walk-throughs with screenshots (made from invented workbooks by `scripts/make_screenshots.py`):
+
+- [A monthly staff list](docs/tutorial-staff-list.md): add four months, check the columns, read the
+  changes, filter, search, chart, and add the next month.
+- [One workbook, a sheet per month](docs/tutorial-monthly-sheets.md): the sheets are the versions;
+  formula columns; a new sheet next month.
 
 | | |
 | --- | --- |
-| ![Welcome](docs/screenshots/01-welcome.png) | ![Versions](docs/screenshots/02-versions.png) |
-| Welcome: nothing is open yet, so only the Catalog and Log pages are active | Versions of a dataset |
-| ![Changes](docs/screenshots/03-changes.png) | ![Changes, filtered](docs/screenshots/04-changes-filtered.png) |
-| Changes between two versions, a row opened | The same, narrowed by a filter |
-| ![Search](docs/screenshots/05-search.png) | ![Chart](docs/screenshots/06-chart.png) |
-| Search in one version | A column over the versions, one curve per key |
-| ![Catalog](docs/screenshots/07-catalog.png) | ![Log](docs/screenshots/08-log.png) |
-| The catalog: projects and tracked workbooks | The log |
-| ![Filter](docs/screenshots/09-filter.png) | ![Pick values](docs/screenshots/10-pick-values.png) |
-| The row filter: conditions, NOT, AND / OR, ranges | Choosing values from a list |
-| ![Add versions](docs/screenshots/12-add-versions.png) | ![Columns](docs/screenshots/15-definition.png) |
-| Adding versions of a workbook | What each column means |
-| ![Formula columns](docs/screenshots/14-formula-columns.png) | ![Open project](docs/screenshots/16-open-project.png) |
-| Columns computed by formulas are marked (ƒ) | Open project: the projects the catalog knows |
-| ![Row names](docs/screenshots/18-row-names.png) | ![Search in a column](docs/screenshots/17-changes-search-in-column.png) |
-| Row names (name and department shown with the ID) and the columns a text search skips | Changes: the search box limited to one column |
-| ![Quick start](docs/screenshots/11-quick-start.png) | ![About](docs/screenshots/13-about.png) |
-| Quick start | About |
+| ![Changes](docs/screenshots/staff-05-changes.png) | ![Chart](docs/screenshots/staff-09-chart.png) |
+| Changes between two versions, rows named by the people in them | One curve per person |
 
 ## Development setup
 
@@ -196,7 +184,7 @@ Check the result with `scripts\windows\smoke_test.bat` (finds `dist\exactly.exe`
 the target machine. See [ARCHITECTURE.md](ARCHITECTURE.md#packaging) for
 details and for what is still unverified on Windows 7.
 
-The screenshots in `docs/screenshots` are made by `scripts/make_screenshots.py` (needs tkinter,
+The screenshots of the tutorials in `docs/screenshots` are made by `scripts/make_screenshots.py` (needs tkinter,
 Pillow, openpyxl, ImageMagick's `import` and an X display; only the program's own windows are
 captured, on a black background).
 

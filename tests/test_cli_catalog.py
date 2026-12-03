@@ -110,6 +110,21 @@ def test_update_snapshots_changes_and_skips_the_rest(
     assert "#2" in capsys.readouterr().out
 
 
+def test_update_labels_the_new_version_with_the_day_the_file_was_saved(
+    make_workbook: Make, tmp_path: Path, catalog: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    book = add(make_workbook, tmp_path, catalog)
+    main(["update", "--all", *catalog])
+    make_workbook(book, [["id", "v"], [1, "x"], [2, "CHANGED"]])
+    stamp = time.mktime((2024, 5, 29, 17, 0, 0, 0, 0, -1))
+    os.utime(book, (stamp, stamp))
+    main(["update", "1", *catalog])
+    capsys.readouterr()
+
+    main(["log", "--db", str(tmp_path / "a.exactly")])
+    assert "2024-05-29" in capsys.readouterr().out
+
+
 def test_quick_edit_with_the_same_size_is_still_noticed(
     make_workbook: Make, tmp_path: Path, catalog: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
