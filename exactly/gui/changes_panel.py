@@ -7,7 +7,7 @@ from collections.abc import Callable
 from tkinter import ttk
 
 from exactly.domain.models import ChangeKind
-from exactly.gui.changes import CellNode, ChangeModel, RowNode, select_rows
+from exactly.gui.changes import ALL_COLUMNS, CellNode, ChangeModel, RowNode, select_rows
 
 ROW_LIMIT = 1500
 _KIND_TEXT = {
@@ -78,6 +78,13 @@ class ChangesPanel:
                 side="left", padx=(10, 0)
             )
         self.search_var = tk.StringVar()
+        self.in_var = tk.StringVar(value=ALL_COLUMNS)
+        self.in_box = ttk.Combobox(
+            bar, textvariable=self.in_var, state="readonly", width=18, values=[ALL_COLUMNS]
+        )
+        self.in_box.pack(side="right")
+        self.in_box.bind("<<ComboboxSelected>>", lambda _e: self._fill())
+        ttk.Label(bar, text="in").pack(side="right", padx=4)
         entry = ttk.Entry(bar, textvariable=self.search_var, width=18)
         entry.pack(side="right")
         ttk.Label(bar, text="Search").pack(side="right", padx=(0, 4))
@@ -133,6 +140,10 @@ class ChangesPanel:
         self._text_report = text_report
         self._text_loaded = False
         self.heading.configure(text=title)
+        columns = list(model.searchable_columns)
+        self.in_box.configure(values=[ALL_COLUMNS, *columns])
+        if self.in_var.get() not in (ALL_COLUMNS, *columns):
+            self.in_var.set(ALL_COLUMNS)
         self.count_labels["added"].configure(text=f"+{model.added} added")
         self.count_labels["removed"].configure(text=f"−{model.removed} removed")
         self.count_labels["modified"].configure(
@@ -171,6 +182,11 @@ class ChangesPanel:
 
     # --- table -------------------------------------------------------------
 
+    def _search_column(self) -> str | None:
+        """The column the search is limited to, or ``None`` for all searched columns."""
+        chosen = self.in_var.get()
+        return None if chosen == ALL_COLUMNS else chosen
+
     def _kinds(self) -> set[ChangeKind]:
         """The kinds of change that are switched on."""
         return {kind for kind, var in self.kind_vars.items() if var.get()}
@@ -181,13 +197,15 @@ class ChangesPanel:
         model = self._model
         if model is None:
             return
-        self._rows, total = select_rows(model, self._kinds(), self.search_var.get(), ROW_LIMIT)
+        self._rows, total = select_rows(
+            model, self._kinds(), self.search_var.get(), ROW_LIMIT, self._search_column()
+        )
         for number, row in enumerate(self._rows):
             item = self.tree.insert(
                 "",
                 "end",
                 iid=f"r{number}",
-                text=row.key,
+                text=row.name,
                 values=(_KIND_TEXT[row.kind], "", row.summary),
                 tags=(row.kind.value,),
             )

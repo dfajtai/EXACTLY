@@ -1221,14 +1221,18 @@ class App:
         """Pick-list values for the Search page (one version)."""
         return self._choices_for(self.search_panel.dataset, [seq])
 
-    def _run_search(self, seq: int, where: Filter | None) -> SearchResult:
-        """Find the rows of a version that match a filter."""
+    def _run_search(
+        self, seq: int, where: Filter | None, text: str = "", column: str | None = None
+    ) -> SearchResult:
+        """Find the rows of a version that match a filter and contain a text."""
         project = self.project.path
         if project is None:
             raise InputError("Open a project first.")
         dataset = self.search_panel.dataset
         return run_blocking(
-            self.root, "Searching", lambda _p: search_snapshot(project, dataset, seq, where)
+            self.root,
+            "Searching",
+            lambda _p: search_snapshot(project, dataset, seq, where, text=text, column=column),
         )
 
     def open_backups(self) -> None:

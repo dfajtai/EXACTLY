@@ -37,11 +37,13 @@ OUT.mkdir(parents=True, exist_ok=True)
 from openpyxl import Workbook  # noqa: E402
 from PIL import Image  # noqa: E402
 
+from exactly.domain.definition import ColumnDef, ColumnRole, ColumnType, TableDef  # noqa: E402
 from exactly.domain.filters import Condition, Filter, Join, Op  # noqa: E402
 from exactly.gui import dialogs as dl  # noqa: E402
 from exactly.gui import filter_dialog as fd  # noqa: E402
 from exactly.gui import help as hp  # noqa: E402
 from exactly.gui.app import App  # noqa: E402
+from exactly.services.project import save_table_definition  # noqa: E402
 from exactly.services.snapshot import take_snapshot  # noqa: E402
 
 MARGIN = 56
@@ -84,6 +86,16 @@ def employees() -> Path:
         workbook.save(path)
         os.utime(path, (when.timestamp(), when.timestamp()))
         take_snapshot(project, path, ["Id"], dataset="employees", label=f"{when:%Y-%m-%d}")
+    # People are shown by name and department, not by their bare Id.
+    columns = (
+        ColumnDef("Id", ColumnType.TEXT, ColumnRole.KEY),
+        ColumnDef("Name", ColumnType.TEXT),
+        ColumnDef("Dept", ColumnType.TEXT),
+        ColumnDef("Salary", ColumnType.INTEGER),
+    )
+    save_table_definition(
+        project, "employees", TableDef("employees", columns, label_columns=("Name", "Dept"))
+    )
     return project
 
 
@@ -198,6 +210,8 @@ def main() -> None:
         (Join.AND,),
     )
     app.search_panel.bar.set(found)
+    app.search_panel.text_var.set("a")
+    app.search_panel.in_var.set("Name")
     app.search_panel._refilter(found)
     pump()
     shot(root, "05-search.png")
@@ -313,9 +327,10 @@ def formulas() -> None:
                 elif isinstance(obj, dl.DefinitionDialog) and obj.window.winfo_exists():
                     handled.add(id(obj))
                     if not obj.editor.has_key:
-                        from exactly.domain.definition import ColumnRole
-
                         obj.editor.set_role(0, ColumnRole.KEY)
+                    obj.editor.set_in_label(1, True)  # the customer names the order
+                    obj.editor.set_searchable(0, False)  # the order number is not searched
+                    obj._refresh()
                     shot(obj.window, "15-definition.png")
                     obj._accept()
             except tk.TclError:

@@ -29,7 +29,7 @@ PALETTE = (
 )
 MAX_LINES = 200
 LEGEND_LIMIT = 12  # with more curves than this there is no legend
-LEGEND_LABEL = 24  # characters of a name shown in the legend
+LEGEND_LABEL = 34  # characters of a name shown in the legend
 MARGIN = (64, 30, 44, 46)  # left, top, right, bottom
 
 BY_DATE = "date"
@@ -134,7 +134,7 @@ def make_lines(data: SeriesData, keys: Sequence[str], mode: str) -> list[Line]:
     wanted = set(keys)
     chosen = [item for item in data.series if item.key in wanted]
     if mode == PER_KEY:
-        return [Line(item.key, item.values) for item in chosen]
+        return [Line(item.name, item.values) for item in chosen]
     combined: list[float | None] = []
     for index in range(len(data.versions)):
         present = [item.values[index] for item in chosen if item.values[index] is not None]

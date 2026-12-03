@@ -45,11 +45,20 @@ class ColumnRole(Enum):
 
 @dataclass(frozen=True)
 class ColumnDef:
-    """One column of a table definition."""
+    """One column of a table definition.
+
+    Attributes:
+        name: Column name.
+        type: How the values are interpreted.
+        role: What the program does with the column.
+        searchable: Whether a search without a chosen column looks in this column.
+            It only changes what is searched, not what is stored or compared.
+    """
 
     name: str
     type: ColumnType = ColumnType.MIXED
     role: ColumnRole = ColumnRole.DATA
+    searchable: bool = True
 
 
 @dataclass(frozen=True)
@@ -84,6 +93,9 @@ class TableDef:
             non-empty row).
         cell_range: Part of the sheet that holds the table, or ``None`` for
             the whole used area.
+        label_columns: Columns whose values name a row for people (for example
+            a name and a department), shown with or instead of the key. Empty
+            means the key is shown as it is.
     """
 
     id: str
@@ -91,6 +103,7 @@ class TableDef:
     sheet: str | None = None
     header_row: int | None = None
     cell_range: CellRange | None = None
+    label_columns: tuple[str, ...] = ()
     _by_name: dict[str, ColumnDef] = field(init=False, repr=False, compare=False, hash=False)
 
     def __post_init__(self) -> None:
@@ -104,6 +117,11 @@ class TableDef:
     def names_with_role(self, role: ColumnRole) -> tuple[str, ...]:
         """Names of the columns that have a role, in definition order."""
         return tuple(c.name for c in self.columns if c.role is role)
+
+    @property
+    def unsearchable_columns(self) -> tuple[str, ...]:
+        """Names of the columns a search without a chosen column skips."""
+        return tuple(c.name for c in self.columns if not c.searchable)
 
     @property
     def key_columns(self) -> tuple[str, ...]:
@@ -183,9 +201,15 @@ def table_to_dict(table: TableDef) -> dict[str, object]:
     data: dict[str, object] = {"id": table.id}
     if source:
         data["source"] = source
-    data["columns"] = [
-        {"name": c.name, "type": c.type.value, "role": c.role.value} for c in table.columns
-    ]
+    if table.label_columns:
+        data["label"] = list(table.label_columns)
+    columns: list[dict[str, object]] = []
+    for c in table.columns:
+        item: dict[str, object] = {"name": c.name, "type": c.type.value, "role": c.role.value}
+        if not c.searchable:
+            item["searchable"] = False
+        columns.append(item)
+    data["columns"] = columns
     return data
 
 
@@ -229,7 +253,7 @@ def definition_from_dict(data: object) -> Definition:
 def _table_from_dict(item: object, index: int) -> TableDef:
     """Build one table definition."""
     where = f"table {index}"
-    data = _mapping(item, where, ("id", "source", "columns"))
+    data = _mapping(item, where, ("id", "source", "columns", "label"))
     table_id = _text(data.get("id"), f"{where}: id")
     where = f"table '{table_id}'"
 
@@ -265,18 +289,37 @@ def _table_from_dict(item: object, index: int) -> TableDef:
     repeated = sorted({n for n in names if names.count(n) > 1})
     if repeated:
         raise InputError(f"{where}: column names must be unique; repeated: {', '.join(repeated)}.")
+    label = _label_from(data.get("label", []), columns, where)
     return TableDef(
         id=table_id,
         columns=columns,
         sheet=sheet.strip() if isinstance(sheet, str) else None,
         header_row=header_row,
         cell_range=cell_range,
+        label_columns=label,
     )
+
+
+def _label_from(value: object, columns: tuple[ColumnDef, ...], where: str) -> tuple[str, ...]:
+    """The columns that name a row, checked against the table's columns."""
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise InputError(f"{where}: 'label' must be a list of column names.")
+    names = [normalize_name(str(v)) for v in value]
+    known = {c.name: c for c in columns}
+    for name in names:
+        column = known.get(name)
+        if column is None:
+            raise InputError(f"{where}: 'label' names the unknown column '{name}'.")
+        if column.role is ColumnRole.EXCLUDE:
+            raise InputError(f"{where}: 'label' uses the excluded column '{name}'.")
+    if len(set(names)) != len(names):
+        raise InputError(f"{where}: 'label' lists a column twice.")
+    return tuple(names)
 
 
 def _column_from_dict(item: object, where: str, index: int) -> ColumnDef:
     """Build one column definition."""
-    data = _mapping(item, f"{where}: column {index}", ("name", "type", "role"))
+    data = _mapping(item, f"{where}: column {index}", ("name", "type", "role", "searchable"))
     name = normalize_name(_text(data.get("name"), f"{where}: column {index}: name"))
     if not name:
         raise InputError(f"{where}: column {index} has an empty name.")
@@ -291,7 +334,10 @@ def _column_from_dict(item: object, where: str, index: int) -> ColumnDef:
     except ValueError:
         allowed = ", ".join(r.value for r in ColumnRole)
         raise InputError(f"{where}: unknown role {data.get('role')!r}. Use: {allowed}.") from None
-    return ColumnDef(name=name, type=column_type, role=role)
+    searchable = data.get("searchable", True)
+    if not isinstance(searchable, bool):
+        raise InputError(f"{where}: 'searchable' must be true or false.")
+    return ColumnDef(name=name, type=column_type, role=role, searchable=searchable)
 
 
 def _mapping(value: object, where: str, allowed: tuple[str, ...]) -> Mapping[str, object]:

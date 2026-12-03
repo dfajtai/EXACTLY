@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import html
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from exactly.domain.catalog import CatalogEntry, EntryResult
 from exactly.domain.definition import ColumnRole
@@ -75,16 +75,19 @@ def format_text(result: DiffResult, old_label: str, new_label: str) -> str:
 
     if added:
         lines += ["", "Added rows:"]
-        lines += [f"  + {_describe_row(result.key_columns, c)}" for c in added]
+        lines += [f"  + {_describe_row(result.key_columns, c, result.labels)}" for c in added]
 
     if removed:
         lines += ["", "Removed rows:"]
-        lines += [f"  - {_describe_row(result.key_columns, c)}" for c in removed]
+        lines += [f"  - {_describe_row(result.key_columns, c, result.labels)}" for c in removed]
 
     if modified_rows:
         lines += ["", "Modified rows:"]
         for key, cells in modified_rows:
-            lines.append(f"  ~ {format_key(result.key_columns, key)}")
+            name = result.labels.get(key)
+            lines.append(
+                f"  ~ {format_key(result.key_columns, key)}" + (f"  ({name})" if name else "")
+            )
             lines += [
                 f"      {c.column}: {format_value(c.old)} -> {format_value(c.new)}" for c in cells
             ]
@@ -178,11 +181,20 @@ def format_html(result: DiffResult, old_label: str, new_label: str) -> str:
         body += ["<h2>Columns</h2>", f"<ul>{''.join(items)}</ul>"]
 
     if added:
-        body += ["<h2>Added rows</h2>", _html_rows(added, "add", result.key_columns)]
+        body += [
+            "<h2>Added rows</h2>",
+            _html_rows(added, "add", result.key_columns, result.labels),
+        ]
     if removed:
-        body += ["<h2>Removed rows</h2>", _html_rows(removed, "del", result.key_columns)]
+        body += [
+            "<h2>Removed rows</h2>",
+            _html_rows(removed, "del", result.key_columns, result.labels),
+        ]
     if modified_rows:
-        body += ["<h2>Modified rows</h2>", _html_modified(modified_rows, result.key_columns)]
+        body += [
+            "<h2>Modified rows</h2>",
+            _html_modified(modified_rows, result.key_columns, result.labels),
+        ]
 
     if result.key_problems:
         items = []
@@ -214,12 +226,18 @@ def _html_value(value: CellValue) -> str:
     return html.escape(format_value(value))
 
 
-def _html_rows(changes: list[Change], css: str, key_columns: tuple[str, ...]) -> str:
-    """Table of whole rows (added or removed), key columns first."""
+def _html_rows(
+    changes: list[Change],
+    css: str,
+    key_columns: tuple[str, ...],
+    labels: Mapping[Key, str] | None = None,
+) -> str:
+    """Table of whole rows (added or removed), key columns first, then the name if any."""
     names: list[str] = list(key_columns)
     for change in changes:
         names += [n for n, _ in change.row if n not in names]
-    head = "".join(f"<th>{html.escape(n)}</th>" for n in names)
+    named = bool(labels)
+    head = ("<th>Name</th>" if named else "") + "".join(f"<th>{html.escape(n)}</th>" for n in names)
     lines = []
     for change in changes:
         values = dict(change.row)
@@ -227,21 +245,28 @@ def _html_rows(changes: list[Change], css: str, key_columns: tuple[str, ...]) ->
             f"<td class='{'key' if n in key_columns else ''}'>{_html_value(values.get(n))}</td>"
             for n in names
         )
-        lines.append(f"<tr class='{css}'>{cells}</tr>")
+        name = f"<td>{html.escape((labels or {}).get(change.key, ''))}</td>" if named else ""
+        lines.append(f"<tr class='{css}'>{name}{cells}</tr>")
     return f"<table><tr>{head}</tr>{''.join(lines)}</table>"
 
 
-def _html_modified(rows: list[tuple[Key, list[Change]]], key_columns: tuple[str, ...]) -> str:
-    """Table of modified rows: key columns plus every column that changed."""
+def _html_modified(
+    rows: list[tuple[Key, list[Change]]],
+    key_columns: tuple[str, ...],
+    labels: Mapping[Key, str] | None = None,
+) -> str:
+    """Table of modified rows: key columns, the name if any, every column that changed."""
     changed: list[str] = []
     for _, cells in rows:
         changed += [c.column for c in cells if c.column and c.column not in changed]
     names = [*key_columns, *changed]
-    head = "".join(f"<th>{html.escape(n)}</th>" for n in names)
+    named = bool(labels)
+    head = ("<th>Name</th>" if named else "") + "".join(f"<th>{html.escape(n)}</th>" for n in names)
     lines = []
     for key, cells in rows:
         by_column = {c.column: c for c in cells}
-        parts = [f"<td class='key'>{_html_value(value)}</td>" for value in key]
+        parts = [f"<td>{html.escape((labels or {}).get(key, ''))}</td>"] if named else []
+        parts += [f"<td class='key'>{_html_value(value)}</td>" for value in key]
         for name in changed:
             change = by_column.get(name)
             if change is None:
@@ -269,12 +294,17 @@ def format_key(key_columns: tuple[str, ...], key: Key) -> str:
     return ", ".join(f"{name}={format_value(value)}" for name, value in zip(key_columns, key))
 
 
-def _describe_row(key_columns: tuple[str, ...], change: Change) -> str:
-    """One line for an added or removed row: its key, then its other cells."""
+def _describe_row(
+    key_columns: tuple[str, ...], change: Change, labels: Mapping[Key, str] | None = None
+) -> str:
+    """One line for an added or removed row: its key, its name if it has one, its other cells."""
     others = [
         f"{name}={format_value(value)}" for name, value in change.row if name not in key_columns
     ]
     head = f"[{format_key(key_columns, change.key)}]"
+    name = (labels or {}).get(change.key)
+    if name:
+        head += f" ({name})"
     return f"{head} {', '.join(others)}" if others else head
 
 

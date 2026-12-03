@@ -11,6 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 from exactly.domain.filters import Filter, canonical
 from exactly.domain.models import CellValue, SnapshotInfo
 from exactly.errors import ExactlyError
+from exactly.gui.changes import ALL_COLUMNS
 from exactly.gui.common import TITLE, guarded, local_text
 from exactly.gui.filter_bar import FilterBar
 from exactly.gui.filter_dialog import Choices
@@ -26,15 +27,15 @@ class SearchPanel:
     def __init__(
         self,
         parent: tk.Misc,
-        search: Callable[[int, Filter | None], SearchResult],
+        search: Callable[[int, Filter | None, str, str | None], SearchResult],
         choices_for: Callable[[int], Choices],
     ) -> None:
         """Build the panel (the caller places ``frame``).
 
         Args:
             parent: Where to put it.
-            search: Finds the matching rows of a version (slow; shows its own
-                progress window).
+            search: Finds the matching rows of a version for a filter, a text and
+                a column to look in, or ``None`` (slow; shows its own progress window).
             choices_for: Gives, for a version number, the function that lists
                 the values of a column for the filter's pick lists.
         """
@@ -67,6 +68,24 @@ class SearchPanel:
         self.version_box.pack(side="left", padx=8)
         self.version_box.bind("<<ComboboxSelected>>", lambda _e: self._version_changed())
 
+        find = ttk.Frame(body)
+        find.pack(fill="x", pady=(0, 8))
+        ttk.Label(find, text="Find text", style="Bold.TLabel").pack(side="left")
+        self.text_var = tk.StringVar()
+        entry = ttk.Entry(find, textvariable=self.text_var, width=28)
+        entry.pack(side="left", padx=8)
+        entry.bind("<Return>", lambda _e: guarded(self._run)())
+        ttk.Label(find, text="in").pack(side="left")
+        self.in_var = tk.StringVar(value=ALL_COLUMNS)
+        self.in_box = ttk.Combobox(
+            find, textvariable=self.in_var, state="readonly", width=26, values=[ALL_COLUMNS]
+        )
+        self.in_box.pack(side="left", padx=8)
+        self.in_box.bind("<<ComboboxSelected>>", lambda _e: guarded(self._run)())
+        ttk.Button(find, text="Find", command=guarded(self._run)).pack(side="left")
+        ttk.Button(find, text="Clear", command=guarded(self._clear_text)).pack(side="left", padx=6)
+        self.search_entry = entry
+
         self.bar = FilterBar(body, self._columns, self._choices, self._refilter)
         self.bar.frame.pack(fill="x", pady=(0, 8))
 
@@ -85,6 +104,8 @@ class SearchPanel:
         if dataset != self.dataset:
             self.where = None
             self.bar.set(None)
+            self.text_var.set("")
+            self.in_var.set(ALL_COLUMNS)
         self.dataset = dataset
         self._infos = {i.seq: i for i in infos}
         self._names = {seq: self._name(i) for seq, i in self._infos.items()}
@@ -117,6 +138,10 @@ class SearchPanel:
 
     def _version_changed(self) -> None:
         """Search the other version; the filter stays if its columns exist there."""
+        columns = list(self._columns())
+        self.in_box.configure(values=[ALL_COLUMNS, *columns])
+        if self.in_var.get() not in (ALL_COLUMNS, *columns):
+            self.in_var.set(ALL_COLUMNS)
         missing = self.where.unknown_columns(self._columns()) if self.where else []
         if missing:
             messagebox.showinfo(
@@ -141,7 +166,9 @@ class SearchPanel:
 
     def _run(self) -> None:
         """Search and fill the table."""
-        result = self._search(self._seq(), self.where)
+        chosen = self.in_var.get()
+        column = None if chosen == ALL_COLUMNS else chosen
+        result = self._search(self._seq(), self.where, self.text_var.get(), column)
         self.result = result
         self.tree.delete(*self.tree.get_children())
         self.tree.configure(columns=[str(i) for i in range(len(result.columns))])
@@ -155,9 +182,21 @@ class SearchPanel:
         for number, row in enumerate(result.rows):
             self.tree.insert("", "end", iid=str(number), values=[_text(v) for v in row])
         note = f"{result.total} of {result.searched} rows match"
+        if result.text_columns:
+            where_text = (
+                f"in {result.text_columns[0]}"
+                if len(result.text_columns) == 1 and self.in_var.get() != ALL_COLUMNS
+                else f"in {len(result.text_columns)} of {len(result.columns)} columns"
+            )
+            note += f" (text {where_text})"
         if result.total > len(result.rows):
             note += f" (showing the first {len(result.rows)})"
         self.info.set(note)
+
+    def _clear_text(self) -> None:
+        """Forget the search text and search again."""
+        self.text_var.set("")
+        self._run()
 
     # --- saving ------------------------------------------------------------
 

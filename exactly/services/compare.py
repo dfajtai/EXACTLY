@@ -10,6 +10,7 @@ from pathlib import Path
 from exactly.domain.definition import CellRange, TableDef
 from exactly.domain.differ import diff_tables
 from exactly.domain.filters import Filter
+from exactly.domain.labels import row_labels
 from exactly.domain.models import DiffResult, Table
 from exactly.errors import InputError
 from exactly.infrastructure.definition_io import definition_from_json
@@ -64,6 +65,7 @@ def compare_files(
     ignored = definition.ignored_columns if definition else ()
     result = _diff(old, new, keys, ignored, where)
     result = _with_formulas(result, new, old.formula_columns + new.formula_columns)
+    result = _with_display(result, old, new, definition)
 
     logger.info(
         "Compared %s and %s: %d changed cells or rows, %d unchanged rows",
@@ -118,6 +120,7 @@ def compare_snapshots(
             + store.get_snapshot(name, second).source.formula_columns
         )
         new_text = store.definition_json(name, second)
+        current_text = store.current_definition(name)
     if old_text != new_text:
         logger.warning(
             "Snapshots #%d and #%d of '%s' were taken with different definitions; "
@@ -126,11 +129,15 @@ def compare_snapshots(
             second,
             name,
         )
+    shown = definition
     if definition is None and new_text is not None:
         definition = definition_from_json(new_text).tables[0]
+    if shown is None and current_text is not None:
+        shown = definition_from_json(current_text).tables[0]  # display settings: the current ones
     ignored = definition.ignored_columns if definition else ()
     result = _diff(old, new, keys, ignored, where)
     result = _with_formulas(result, new, formulas)
+    result = _with_display(result, old, new, shown)
     logger.info(
         "Compared snapshots #%d and #%d of '%s': %d changed cells or rows",
         first,
@@ -158,6 +165,21 @@ def _with_formulas(result: DiffResult, new: Table, formulas: Sequence[str]) -> D
     wanted = set(formulas) - set(result.ignored_columns)
     ordered = [c for c in new.columns if c in wanted]
     return replace(result, formula_columns=tuple(ordered + sorted(wanted - set(ordered))))
+
+
+def _with_display(
+    result: DiffResult, old: Table, new: Table, definition: TableDef | None
+) -> DiffResult:
+    """Add how people see the rows: readable names (newer version first) and search settings."""
+    if definition is None:
+        return result
+    result = replace(result, unsearchable_columns=definition.unsearchable_columns)
+    if not definition.label_columns:
+        return result
+    wanted = {change.key for change in result.changes}
+    labels = row_labels(old, result.key_columns, definition.label_columns, wanted)
+    labels.update(row_labels(new, result.key_columns, definition.label_columns, wanted))
+    return replace(result, labels=labels)
 
 
 def _diff(

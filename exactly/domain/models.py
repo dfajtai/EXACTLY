@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional, Tuple, Union
 
@@ -95,6 +96,9 @@ class DiffResult:
         where: Description of the row filter that was applied, if any.
         formula_columns: Compared columns that hold formulas (in either version),
             so the values shown are results, not typed values.
+        labels: Readable names of the changed rows by key (the values of the
+            label columns of the definition); rows without a label are absent.
+        unsearchable_columns: Columns a search without a chosen column skips.
     """
 
     key_columns: tuple[str, ...]
@@ -106,6 +110,8 @@ class DiffResult:
     ignored_columns: tuple[str, ...] = ()
     where: str | None = None
     formula_columns: tuple[str, ...] = ()
+    labels: Mapping[Key, str] = field(default_factory=dict)
+    unsearchable_columns: tuple[str, ...] = ()
 
     @property
     def has_differences(self) -> bool:

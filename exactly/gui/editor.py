@@ -46,6 +46,7 @@ class ColumnRow:
         reason: Why the program suggested this type, or ``""`` for columns
             that came from a loaded definition.
         samples: A few example values, as text.
+        searchable: Whether a search without a chosen column looks in this column.
     """
 
     name: str
@@ -53,6 +54,7 @@ class ColumnRow:
     role: ColumnRole
     reason: str
     samples: str
+    searchable: bool = True
 
 
 class DefinitionEditor:
@@ -68,6 +70,7 @@ class DefinitionEditor:
         self.cell_range: CellRange | None = None
         self.table_id = ""
         self.columns: list[ColumnRow] = []
+        self.label_columns: list[str] = []
         self._table: Table | None = None
 
     # --- opening and layout -----------------------------------------------
@@ -134,10 +137,12 @@ class DefinitionEditor:
                     role=old.role if old else column.role,
                     reason=suggestion.reason,
                     samples=", ".join(format_value(v) for v in suggestion.samples),
+                    searchable=old.searchable if old else True,
                 )
             )
         self._table = table
         self.columns = rows
+        self.label_columns = [n for n in self.label_columns if n in {r.name for r in rows}]
 
     @property
     def range_text(self) -> str:
@@ -153,6 +158,22 @@ class DefinitionEditor:
     def set_role(self, index: int, role: ColumnRole) -> None:
         """Choose the role of a column."""
         self.columns[index] = replace(self.columns[index], role=role)
+        if role is ColumnRole.EXCLUDE:
+            self.set_in_label(index, False)
+
+    def set_searchable(self, index: int, searchable: bool) -> None:
+        """Choose whether a search without a chosen column looks in a column."""
+        self.columns[index] = replace(self.columns[index], searchable=searchable)
+
+    def set_in_label(self, index: int, wanted: bool) -> None:
+        """Add a column to the row name (after the others) or take it out."""
+        name = self.columns[index].name
+        if wanted and name not in self.label_columns:
+            if self.columns[index].role is ColumnRole.EXCLUDE:
+                raise InputError("An excluded column is not stored, so it cannot name a row.")
+            self.label_columns.append(name)
+        elif not wanted and name in self.label_columns:
+            self.label_columns.remove(name)
 
     # --- results -----------------------------------------------------------
 
@@ -171,10 +192,11 @@ class DefinitionEditor:
         """Build the definition of the table as currently edited."""
         return TableDef(
             id=self.table_id or "table",
-            columns=tuple(ColumnDef(c.name, c.type, c.role) for c in self.columns),
+            columns=tuple(ColumnDef(c.name, c.type, c.role, c.searchable) for c in self.columns),
             sheet=self.sheet,
             header_row=self.header_row,
             cell_range=self.cell_range,
+            label_columns=tuple(self.label_columns),
         )
 
     def definition(self) -> Definition:
@@ -211,7 +233,10 @@ class DefinitionEditor:
         self.header_row = table.header_row
         self.cell_range = table.cell_range
         self.table_id = table.id
-        self.columns = [ColumnRow(c.name, c.type, c.role, "", "") for c in table.columns]
+        self.columns = [
+            ColumnRow(c.name, c.type, c.role, "", "", c.searchable) for c in table.columns
+        ]
+        self.label_columns = list(table.label_columns)
         self.reload()
 
     def save_definition_file(self, path: Path) -> None:

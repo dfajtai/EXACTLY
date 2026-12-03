@@ -5,11 +5,13 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass
 
+from exactly.domain.labels import display_name
 from exactly.domain.models import CellValue, Change, ChangeKind, DiffResult, Key
 from exactly.infrastructure.reporting import format_key, format_value
 
 SUMMARY_VALUES = 4
 FORMULA = "ƒ"  # marks columns computed by formulas
+ALL_COLUMNS = "(all columns)"  # the search box looks in the default columns
 
 
 @dataclass(frozen=True)
@@ -45,12 +47,19 @@ class RowNode:
             row, or the changed columns of a modified one).
         cells: The cells: all values of an added or removed row, only the
             changed cells of a modified one.
+        label: Readable name of the row (the label columns' values), or ``""``.
     """
 
     kind: ChangeKind
     key: str
     summary: str
     cells: tuple[CellNode, ...]
+    label: str = ""
+
+    @property
+    def name(self) -> str:
+        """How the row is listed: the label with the key, or the key alone."""
+        return display_name(self.key, self.label)
 
 
 @dataclass(frozen=True)
@@ -71,6 +80,7 @@ class ChangeModel:
         excluded: Rows left out because of an empty or duplicate key.
         where: Description of the row filter that was applied, if any.
         formula_columns: Compared columns computed by formulas (marked in the view).
+        unsearchable: Columns a search without a chosen column skips.
     """
 
     key_columns: tuple[str, ...]
@@ -86,6 +96,16 @@ class ChangeModel:
     excluded: int
     where: str | None = None
     formula_columns: tuple[str, ...] = ()
+    unsearchable: tuple[str, ...] = ()
+
+    @property
+    def searchable_columns(self) -> tuple[str, ...]:
+        """The columns that show up in the changed rows, in order of appearance."""
+        found: dict[str, None] = {}
+        for row in self.rows:
+            for cell in row.cells:
+                found.setdefault(cell.column, None)
+        return tuple(found)
 
     @property
     def has_differences(self) -> bool:
@@ -114,7 +134,15 @@ def build_model(result: DiffResult) -> ChangeModel:
             for column, value in change.row
         )
         summary = ", ".join(f"{c.column}={c.new or c.old}" for c in cells if c.column not in keys)
-        rows.append(RowNode(change.kind, format_key(keys, change.key), _shorten(summary), cells))
+        rows.append(
+            RowNode(
+                change.kind,
+                format_key(keys, change.key),
+                _shorten(summary),
+                cells,
+                result.labels.get(change.key, ""),
+            )
+        )
     for key, changes in modified_cells.items():
         cells = tuple(
             CellNode(str(c.column), _cell_text(c.old), _cell_text(c.new), str(c.column) in formulas)
@@ -126,6 +154,7 @@ def build_model(result: DiffResult) -> ChangeModel:
                 format_key(keys, key),
                 _shorten(", ".join(c.label for c in cells)),
                 cells,
+                result.labels.get(key, ""),
             )
         )
     order = {ChangeKind.ADDED: 0, ChangeKind.REMOVED: 1, ChangeKind.MODIFIED: 2}
@@ -144,6 +173,7 @@ def build_model(result: DiffResult) -> ChangeModel:
         excluded=len(result.key_problems),
         where=result.where,
         formula_columns=result.formula_columns,
+        unsearchable=result.unsearchable_columns,
     )
 
 
@@ -152,33 +182,46 @@ def select_rows(
     kinds: Collection[ChangeKind],
     text: str = "",
     limit: int = 1500,
+    column: str | None = None,
 ) -> tuple[list[RowNode], int]:
     """Pick the rows to show.
 
     Args:
         model: The comparison.
         kinds: Which kinds of change to include.
-        text: If not empty, only rows whose key, columns or values contain it
-            (ignoring case).
+        text: If not empty, only rows that contain it (ignoring case).
         limit: How many rows to return at most.
+        column: Look for the text only in the values of this column. Without it
+            the name of the row and the values of all columns that are not
+            marked as not searched are looked at.
 
     Returns:
         The rows to show (at most ``limit``) and how many rows matched in all.
     """
     needle = text.strip().lower()
+    skip = set(model.unsearchable)
     matched = [
-        row for row in model.rows if row.kind in kinds and (not needle or _matches(row, needle))
+        row
+        for row in model.rows
+        if row.kind in kinds and (not needle or _matches(row, needle, column, skip))
     ]
     return matched[:limit], len(matched)
 
 
-def _matches(row: RowNode, needle: str) -> bool:
-    """Whether a row contains the text anywhere."""
-    if needle in row.key.lower():
+def _matches(row: RowNode, needle: str, column: str | None, skip: Collection[str]) -> bool:
+    """Whether a row contains the text: in one column, or in its name and searched columns."""
+    if column is not None:
+        return any(
+            needle in cell.old.lower() or needle in cell.new.lower()
+            for cell in row.cells
+            if cell.column == column
+        )
+    if needle in row.name.lower():
         return True
     return any(
         needle in cell.column.lower() or needle in cell.old.lower() or needle in cell.new.lower()
         for cell in row.cells
+        if cell.column not in skip
     )
 
 

@@ -21,7 +21,9 @@ EXACTLY keeps every saved copy of an Excel table as a version and shows what cha
    Changes shows what was added, removed or modified between two versions, cell by cell. Open a row to see before and after. Filter... narrows the rows; Open report makes an HTML page you can send around.
 
 4. Analyse
-   Search finds rows of a version that match a filter. Chart draws a numeric column over the versions, one curve per key (for example per person).
+   Search finds rows of a version that match a filter and contain a text (in all columns, or in the one you choose). Chart draws a numeric column over the versions, one curve per key (for example per person).
+
+Row names: in the column check (Definition…) tick "Part of the row name" for the columns that tell people apart (for example Name and Department). They are shown with the key (an ID) in Changes, Chart and the reports. Untick "Searched when no column is chosen" for columns the text search should skip.
 
 Also: Catalog (the home page) lists your projects and the workbooks they follow; Delete (or the right mouse button) removes a project from the list or stops tracking a workbook, after asking; Log shows what the program did (useful when something goes wrong); Project > Backups restores earlier copies of the project file.
 

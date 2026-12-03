@@ -205,10 +205,11 @@ class ChartPanel:
         if data is None:
             return
         needle = self.search_var.get().strip().lower()
-        self._shown = [s.key for s in data.series if not needle or needle in s.key.lower()]
+        names = {s.key: s.name for s in data.series}
+        self._shown = [s.key for s in data.series if not needle or needle in s.name.lower()]
         self.keys.delete(0, "end")
         for key in self._shown:
-            self.keys.insert("end", key)
+            self.keys.insert("end", names[key])
         for index, key in enumerate(self._shown):
             if key in self._chosen:
                 self.keys.selection_set(index)

@@ -103,7 +103,7 @@ class DefinitionDialog:
         ttk.Entry(layout, textvariable=self.range_var, width=14).pack(side="left", padx=(4, 12))
         ttk.Button(layout, text="Reload", command=guarded(self._reload)).pack(side="left")
 
-        names = ("name", "type", "role", "samples", "reason")
+        names = ("name", "type", "role", "search", "title", "samples", "reason")
         frame = ttk.Frame(body)
         frame.pack(fill="both", expand=True, pady=(10, 4))
         self.columns_tree = ttk.Treeview(
@@ -115,8 +115,10 @@ class DefinitionDialog:
             ("name", "Column", 190),
             ("type", "Type", 80),
             ("role", "Role", 80),
-            ("samples", "Example values", 280),
-            ("reason", "Why this suggestion", 300),
+            ("search", "Searched", 90),
+            ("title", "Row name", 96),
+            ("samples", "Example values", 190),
+            ("reason", "Why this suggestion", 230),
         ):
             self.columns_tree.heading(ident, text=title)
             self.columns_tree.column(ident, width=width, anchor="w")
@@ -154,11 +156,30 @@ class DefinitionDialog:
         ttk.Button(edit, text="Use as key", command=guarded(self._make_key)).pack(
             side="left", padx=8
         )
+        more = ttk.Frame(body)
+        more.pack(fill="x", pady=(0, 4))
+        self.search_var = tk.BooleanVar(value=True)
+        self.title_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            more,
+            text="Searched when no column is chosen",
+            variable=self.search_var,
+            command=guarded(self._change_more),
+        ).pack(side="left")
+        ttk.Checkbutton(
+            more,
+            text="Part of the row name",
+            variable=self.title_var,
+            command=guarded(self._change_more),
+        ).pack(side="left", padx=16)
         ttk.Label(
             body,
             text="key: identifies a row · data: compared · ignore: stored, not compared · "
-            "exclude: not stored",
+            "exclude: not stored.   Row name: the values of these columns (in the order you "
+            "tick them) are shown with the key, for example the name of a person for an ID.",
             style="Muted.TLabel",
+            wraplength=900,
+            justify="left",
         ).pack(anchor="w")
 
         self.problem_label = ttk.Label(body, text="", style="Warning.TLabel", wraplength=900)
@@ -238,6 +259,8 @@ class DefinitionDialog:
             row = self.editor.columns[index]
             self.type_var.set(row.type.value)
             self.role_var.set(row.role.value)
+            self.search_var.set(row.searchable)
+            self.title_var.set(row.name in self.editor.label_columns)
 
     def _change(self) -> None:
         """Apply the drop-down choices to the selected column."""
@@ -246,6 +269,21 @@ class DefinitionDialog:
             return
         self.editor.set_type(index, ColumnType(self.type_var.get()))
         self.editor.set_role(index, ColumnRole(self.role_var.get()))
+        self._refresh(keep=index)
+
+    def _change_more(self) -> None:
+        """Apply the search and row name check boxes to the selected column."""
+        index = self._selected()
+        if index is None:
+            self.search_var.set(True)
+            self.title_var.set(False)
+            raise InputError("Select a column first.")
+        self.editor.set_searchable(index, self.search_var.get())
+        try:
+            self.editor.set_in_label(index, self.title_var.get())
+        except InputError:
+            self.title_var.set(False)
+            raise
         self._refresh(keep=index)
 
     def _make_key(self) -> None:
@@ -285,6 +323,8 @@ class DefinitionDialog:
                     f"{row.name}  {FORMULA}" if row.name in computed else row.name,
                     row.type.value,
                     row.role.value,
+                    "yes" if row.searchable else "no",
+                    self._title_mark(row.name),
                     row.samples,
                     row.reason,
                 ),
@@ -299,6 +339,11 @@ class DefinitionDialog:
             else "Values that do not fit their type (kept as they are): "
             + "; ".join(f"{p.column} ({p.count})" for p in problems)
         )
+
+    def _title_mark(self, name: str) -> str:
+        """The place of a column in the row name (1, 2, …), or blank."""
+        labels = self.editor.label_columns
+        return str(labels.index(name) + 1) if name in labels else ""
 
     def _show_preview(self) -> None:
         """Rebuild the preview grid for the current table."""

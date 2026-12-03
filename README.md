@@ -125,7 +125,10 @@ exactly diff 1 2 --output report.html                         # HTML report (.ht
   needed) and stores them all. A workbook with several sheets can be one table, several tables
   (a dataset per sheet) or have its sheets as the versions. *Changes* compares two versions (colours, openable rows
   with before and after, HTML report). *Search* and the filter of *Changes* and *Chart*
-  keep the rows that match conditions joined by AND / OR, with NOT, lists and ranges.
+  keep the rows that match conditions joined by AND / OR, with NOT, lists and ranges; *Search* also
+  finds a text, in all searched columns or in one chosen column. In the column check (Definition…)
+  columns can be part of the *row name* (for example a name and a department, shown with the ID in
+  Changes, Chart and the reports) and can be left out of the text search.
   *Chart* draws a numeric column over the versions, one curve per key (SVG and CSV).
   *Catalog* is the index of projects with the workbooks tracked in each ("Check and
   update" stores a version for every changed one). *Settings...* (File menu) sets the

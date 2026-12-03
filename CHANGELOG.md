@@ -8,6 +8,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Row names: columns of a definition can be marked "part of the row name" (JSON: `label` on the
+  table). Their values are shown with the key (`Dénes Tóth · Finance (Id="E004")`) in Changes, the
+  chart's key list and legend, and the text and HTML reports. They come from the dataset's current
+  definition, so they apply to old versions too.
+- Searched columns: a column can be left out of the text search (`searchable: false`). The Search
+  page has a "Find text" box with an "in" list (all columns, or one column) next to the filter; the
+  search box of Changes has the same list.
 - `scripts/make_screenshots.py` makes the documentation screenshots from small invented tables, each
   program window on a black background; README has a screenshot gallery.
 

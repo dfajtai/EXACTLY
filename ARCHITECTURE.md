@@ -607,6 +607,16 @@ library only, readable, diff-able, easy for a GUI to read and write):
   `ignore` is applied when comparing, so it can be changed later and applies
   to old snapshots too. `exclude` is applied when storing and cannot be
   undone for snapshots already taken.
+- **Row name** (`label`, a list of column names on the table) and **searched**
+  (`searchable: false` on a column, written only when false) are display and search
+  settings. A key such as `E004` says little, so the values of the label columns
+  (`domain/labels.py`, joined with " · ") are shown with it: `Dénes Tóth · Finance (Id="E004")`
+  in Changes, the chart's key list and legend, and the text and HTML reports. They are read
+  from the dataset's *current* definition, not from the one a snapshot was taken with, so
+  changing them applies to old versions too and needs no new snapshot. A label column cannot be
+  excluded. A search text without a chosen column looks in all columns except the ones with
+  `searchable: false`; with a chosen column it looks only there (Search page, and the search box of
+  Changes, which can only see the columns that changed).
 - **Per-column options** (`tolerance` for decimals, `ignore_case` for text)
   are not part of the format yet; the reader rejects unknown keys, so adding
   them later is a deliberate format change.
@@ -974,6 +984,8 @@ gives several levels without a query language, and the GUI builds it row by row.
 - GUI: `filter_dialog.py` (rows, pick list), `filter_bar.py` (summary line with
   Filter... / Clear), used by the changes window, the chart and `search_dialog.py`.
   Not yet: saving filters, a command line option (`--where`), brackets.
+- Text search: `search_snapshot(..., text=, column=)` keeps the rows (after the filter) that
+  contain the text, ignoring case, in the chosen column or in the searched columns.
 
 ### 15.7 Decisions and open points
 

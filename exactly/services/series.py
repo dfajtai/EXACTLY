@@ -13,8 +13,10 @@ from datetime import datetime
 from pathlib import Path
 
 from exactly.domain.filters import Filter
+from exactly.domain.labels import display_name, row_labels
 from exactly.domain.models import CellValue, SnapshotInfo
 from exactly.errors import InputError
+from exactly.infrastructure.definition_io import definition_from_json
 from exactly.infrastructure.storage import SnapshotStore
 
 logger = logging.getLogger(__name__)
@@ -47,10 +49,17 @@ class KeySeries:
         key: The key values as text, for example ``A0000001`` or ``Smith / 2``.
         values: One value per version (same order as ``SeriesData.versions``);
             ``None`` where the key is absent or the cell is not a number.
+        label: Readable name of the row (the values of the label columns), or ``""``.
     """
 
     key: str
     values: tuple[float | None, ...]
+    label: str = ""
+
+    @property
+    def name(self) -> str:
+        """How the key is listed and drawn: the label with the key, or the key alone."""
+        return display_name(self.key, self.label)
 
 
 @dataclass(frozen=True)
@@ -127,20 +136,45 @@ def collect_series(
         else:
             per_version = [store.column_by_key(name, i.seq, column) for i in infos]
             matching = None
-    order: dict[tuple[CellValue, ...], None] = {}
-    for values in per_version:
-        for key in values:
-            if matching is None or key in matching:
-                order.setdefault(key, None)
+        current = store.current_definition(name)
+        label_columns = definition_from_json(current).tables[0].label_columns if current else ()
+        order: dict[tuple[CellValue, ...], None] = {}
+        for values in per_version:
+            for key in values:
+                if matching is None or key in matching:
+                    order.setdefault(key, None)
+        labels = _labels(store, name, infos, keys, label_columns, set(order))
     series = tuple(
         KeySeries(
             _key_text(key),
             tuple(_number(values.get(key)) for values in per_version),
+            labels.get(key, ""),
         )
         for key in order
     )
     logger.debug("Collected %d series of '%s' over %d versions", len(series), column, len(infos))
     return SeriesData(name, column, tuple(keys), versions, series)
+
+
+def _labels(
+    store: SnapshotStore,
+    name: str,
+    infos: list[SnapshotInfo],
+    keys: Sequence[str],
+    label_columns: Sequence[str],
+    wanted: set[tuple[CellValue, ...]],
+) -> dict[tuple[CellValue, ...], str]:
+    """Readable names of the keys: from the newest version, older ones for keys that left."""
+    labels: dict[tuple[CellValue, ...], str] = {}
+    if not label_columns:
+        return labels
+    for info in reversed(infos):
+        if len(labels) >= len(wanted):
+            break
+        table = store.load_table(name, info.seq)
+        for key, text in row_labels(table, keys, label_columns, wanted).items():
+            labels.setdefault(key, text)
+    return labels
 
 
 def _filtered_columns(
