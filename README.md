@@ -159,6 +159,8 @@ formula column) by `scripts/make_screenshots.py`.
 | Adding versions of a workbook | What each column means |
 | ![Formula columns](docs/screenshots/14-formula-columns.png) | ![Open project](docs/screenshots/16-open-project.png) |
 | Columns computed by formulas are marked (ƒ) | Open project: the projects the catalog knows |
+| ![Row names](docs/screenshots/18-row-names.png) | ![Search in a column](docs/screenshots/17-changes-search-in-column.png) |
+| Row names (name and department shown with the ID) and the columns a text search skips | Changes: the search box limited to one column |
 | ![Quick start](docs/screenshots/11-quick-start.png) | ![About](docs/screenshots/13-about.png) |
 | Quick start | About |
 

@@ -43,6 +43,7 @@ from exactly.gui import dialogs as dl  # noqa: E402
 from exactly.gui import filter_dialog as fd  # noqa: E402
 from exactly.gui import help as hp  # noqa: E402
 from exactly.gui.app import App  # noqa: E402
+from exactly.gui.editor import DefinitionEditor  # noqa: E402
 from exactly.services.project import save_table_definition  # noqa: E402
 from exactly.services.snapshot import take_snapshot  # noqa: E402
 
@@ -216,6 +217,19 @@ def main() -> None:
     pump()
     shot(root, "05-search.png")
 
+    app.show_page("changes")
+    page.bar.set(None)
+    page._refilter(None)
+    pump()
+    page.panel.search_var.set("finance")
+    page.panel.in_var.set("Dept")
+    page.panel._fill()
+    pump()
+    shot(root, "17-changes-search-in-column.png")
+    page.panel.search_var.set("")
+    page.panel.in_var.set("(all columns)")
+    page.panel._fill()
+
     app.show_page("chart")
     pump(60)
     shot(root, "06-chart.png")
@@ -227,6 +241,22 @@ def main() -> None:
     shot(root, "08-log.png")
     app.show_page("versions")
     pump()
+
+    editor = DefinitionEditor()
+    editor.open_workbook(WORK / "employees_2024-04.xlsx")
+    stored = app.project.stored_definition("employees")
+    if stored is not None:
+        editor.apply_table_definition(stored)
+    editor.set_searchable(0, False)  # the Id is not searched, the names are
+
+    def d_rows() -> None:
+        dialog = find(dl.DefinitionDialog)
+        dialog.columns_tree.selection_set("1")
+        dialog._select()
+        shot(dialog.window, "18-row-names.png")
+        dialog.window.destroy()
+
+    modal(lambda: dl.DefinitionDialog(root, editor), d_rows)
 
     def d_filter() -> None:
         dialog = find(fd.FilterDialog)
