@@ -147,6 +147,8 @@ Two walk-throughs with screenshots (made from invented workbooks by `scripts/mak
 - [One workbook, a sheet per month](docs/tutorial-monthly-sheets.md): the sheets are the versions;
   formula columns; a new sheet next month.
 
+An index of all the documentation is in [docs/README.md](docs/README.md).
+
 | | |
 | --- | --- |
 | ![Changes](docs/screenshots/staff-05-changes.png) | ![Chart](docs/screenshots/staff-09-chart.png) |
